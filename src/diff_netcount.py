@@ -2,6 +2,8 @@ from git import Repo
 from git.exc import InvalidGitRepositoryError
 import os
 
+def make_text_red(text):
+    return f"\033[91m{text}\033[0m"
 
 # Holt den Git-Diff der gefundenen .kicad_pcb Datei.
 def get_diff():
@@ -15,8 +17,8 @@ def get_diff():
     
     except InvalidGitRepositoryError:
         print()
-        e_msg = "Git-Repository wurde in diesem Ordner nicht gefunden. \n"
-        e_msg += f"  Skript wurde hier ausgeführt (muss gleich des .git Ordners sein) {str(script_ordner)}"
+        e_msg = "Git-Repository was not found in this or parent directory. \n"
+        e_msg += f"  Script was executed here: {str(script_ordner)}"
         raise Exception(e_msg)
         
     pcb_datei = finde_pfad(script_ordner)
@@ -32,7 +34,7 @@ def finde_pfad(repo_pfad=".") -> str:
             if file.endswith(".kicad_pcb"):
                 return os.path.relpath(os.path.join(root, file),repo_pfad)
 
-    raise FileNotFoundError("Keine .kicad_pcb Datei gefunden.")
+    raise FileNotFoundError("No .kicad_pcb file was found in git repository.")
 
 
 # Bekommt diff text und gibt alle Netlist einträge raus im Format:
@@ -70,14 +72,12 @@ def interprete_parsed(parsed_diff):
     return [netcount, skipped]
 
 
-def main(should_print=True):
+def main():
     try:
         l = get_diff()
         p = parse_diff(l)
         i = interprete_parsed(p)
-        if should_print:
-            print("Netlist Änderungen: ",i[0])
-            print("-> davon ersetzte Lines: ",i[1])
-        return i[0]
+        print(f"{i[0]} netlist entries were changed")
+        print(f"-> {i[1]} of them were replaced (- +)")
     except Exception as e:
-        print(f"\033[91mERROR: {e}\033[0m")
+        print(make_text_red(f"ERROR: {e}"))
