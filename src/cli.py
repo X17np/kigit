@@ -13,15 +13,17 @@ def main():
     parser.add_argument("-d", action="store_true", help="Returns the amount of netlist changes.")
     parser.add_argument("--localfile", type=str, help="Name of the local file. Required for -w.")
     parser.add_argument("--gitpath", type=str, help="Path of the file in the repository. Required for -w.")
+    parser.add_argument("--remote", type=str, help="Name of the remote. Default 'origin'. Only used for -w.", default="origin")
+    parser.add_argument("--branch", type=str, help="Name of the branch. Default 'main'. Only used for -w.", default="main")
     args = parser.parse_args()
 
     if args.d == True:
         dmain()
     elif args.w == True:
-        if args.localfile or args.gitpath is None:
+        if args.localfile is None or args.gitpath is None:
             print(f"\033[91mMissing arguments!\033[0m")
         else:
-            print(return_comparison(args.localfile, args.gitpath))
+            print(return_comparison(args.localfile, args.gitpath, args.remote, args.branch))
 
 if __name__ == "__main__":
     sys.exit(main())
