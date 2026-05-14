@@ -4,15 +4,14 @@
 - pip/pipx (fürs installieren von uv)
 - pip install uv
 
-
 ### Zum Testen im Selben Ordner:
 uv sync 
 uv run kigit <Argumente>
 
 
 #### Zum globalen Testen (in allen möglichen Repos):
-uv sync             (WICHTIG IMMER NACH JEDER ÄNDERUNG)
-uv tool install .   (WICHTIG IMMER NACH JEDER ÄNDERUNG)
+uv sync             (bei neuen dependencies / imported libs)
+uv tool install -e .   
 
 
 Bei Warning auf Windows:
