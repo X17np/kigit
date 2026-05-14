@@ -3,9 +3,11 @@ import os, os.path
 import sys
 import subprocess
 
-from parser import return_comparison
+from kigit import diff_netcount
 
-import diff_netcount
+from kigit import parser as wire_parser
+
+
 
 def main():
     parser = argparse.ArgumentParser(description="A tool to get the diff of KiCad files.")
@@ -23,7 +25,7 @@ def main():
         if args.localfile is None or args.gitpath is None:
             print(f"\033[91mMissing arguments!\033[0m")
         else:
-            print(return_comparison(args.localfile, args.gitpath, args.remote, args.branch))
+            print(wire_parser.return_comparison(args.localfile, args.gitpath, args.remote, args.branch))
 
 if __name__ == "__main__":
     sys.exit(main())
