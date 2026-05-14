@@ -1,0 +1,19 @@
+[project]
+name = "kigit"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Sayo", email = "93524754+Sayonight@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "gitpython>=3.1.50",
+]
+
+[project.scripts]
+kigit = "kigit.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11.14,<0.12.0"]
+build-backend = "uv_build"
