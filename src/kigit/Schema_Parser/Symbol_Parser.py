@@ -103,12 +103,14 @@ def create_symbol(symbol_tokens):
     - the symbol value
     - the symbol reference
     - the symbol position
+    - the symbol uuid
     """
     value = read_property_value(symbol_tokens, "Value")
     reference = read_property_value(symbol_tokens, "Reference")
     position = read_symbol_position(symbol_tokens)
+    uuid = read_symbol_uuid(symbol_tokens)
 
-    return classes.Symbol(value, reference, position)
+    return classes.Symbol(value, reference, uuid, position)
 
 
 def read_property_value(symbol_tokens, property_name):
@@ -162,3 +164,24 @@ def read_symbol_position(symbol_tokens):
         index += 1
 
     raise ValueError("Symbol is missing a valid position.")
+
+def read_symbol_uuid(symbol_tokens):
+    """
+    Find and return the UUID of a symbol.
+
+    KiCad symbols usually store the UUID like:
+    ( uuid "..." )
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 3:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "uuid"
+            and symbol_tokens[index + 3] == ")"
+        ):
+            return symbol_tokens[index + 2]
+
+        index += 1
+
+    raise ValueError("Symbol is missing a uuid.")

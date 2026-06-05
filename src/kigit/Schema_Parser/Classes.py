@@ -1,7 +1,8 @@
 class Symbol:
-    def __init__(self, value: str, reference: str, position: tuple):
+    def __init__(self, value: str, reference: str, uuid: str, position: tuple):
         self.value = value
         self.reference = reference
+        self.uuid = uuid
         self.position = position
 
 class Wire:
