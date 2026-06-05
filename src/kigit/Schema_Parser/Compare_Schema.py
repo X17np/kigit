@@ -1,23 +1,30 @@
 import Get_Schematic as gc
 import Symbol_Parser as sp
 import Wire_Parser as wp
-from Classes import Wire,Symbol
+from Classes import Wire, Symbol
 
 from typing import List
+import sys
 
 def get_info_from_schema(commit_hash, schema_name):
-    schema = gc.get_schema_from_commit(commit_hash, schema_name)
-    #print(schema)
+    try:
+        schema = gc.get_schema_from_commit(commit_hash, schema_name)
+        #print(schema)
 
-    symbols = sp.parse_kicad_schematic_for_symbols(schema)
-    #for symbol in symbols:
-        #print(symbol.value, symbol.reference, symbol.position)
+        symbols = sp.parse_kicad_schematic_for_symbols(schema)
+        #for symbol in symbols:
+            #print(symbol.value, symbol.reference, symbol.position)
+        
+        wires = wp.parse_kicad_schematic_for_wires(schema)
+        #for wire in wires:
+            #print(wire.uuid, wire.start, wire.end)
+
+        return {"Wires":wires,"Symbols":symbols}
     
-    wires = wp.parse_kicad_schematic_for_wires(schema)
-    #for wire in wires:
-        #print(wire.uuid, wire.start, wire.end)
+    except Exception as exc:
+        print(f"Error: {exc}")
+        sys.exit(1)
 
-    return {"Wires":wires,"Symbols":symbols}
 
 def main(commit_before, commit_after, schema_name):
     # commit hash = None heißt dass er die jetzige datei nimmt
@@ -29,6 +36,7 @@ def main(commit_before, commit_after, schema_name):
     symbol_message = compare_symbols(commit1["Symbols"],commit2["Symbols"])
 
     return wire_message + symbol_message
+
 
 def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> List[str]:
     changes = []
@@ -127,4 +135,3 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
     return "Symbol Changes:\n\t" + "\n\t".join(lines)
 
 
-#print(main(None,None,"test"))

@@ -562,7 +562,7 @@
 	)
 	(wire
 		(pts
-			(xy 165.1 78.74) (xy 165.1 82.55)
+			(xy 165 78) (xy 165.1 82.55)
 		)
 		(stroke
 			(width 0)
@@ -582,7 +582,7 @@
 	)
 	(wire
 		(pts
-			(xy 125.73 81.28) (xy 125.73 78.74)
+			(xy 125 81) (xy 125.73 78.74)
 		)
 		(stroke
 			(width 0)
@@ -602,7 +602,7 @@
 	)
 	(wire
 		(pts
-			(xy 165.1 90.17) (xy 134.62 90.17)
+			(xy 165.1 90.17) (xy 134.62 90)
 		)
 		(stroke
 			(width 0)
@@ -628,7 +628,7 @@
 			(width 0)
 			(type default)
 		)
-		(uuid "df62b257-2b9a-4425-a4c0-c9838e111413")
+		(uuid "df62b257-2b9a-4425-a4c0-c9838e111414")
 	)
 	(symbol
 		(lib_id "Device:LED")
@@ -734,7 +734,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "a7077010-c6f7-4f2f-89ac-2ef18e174cb7")
+		(uuid "a7077010-c6f7-4f2f-89ac-2ef18e174cb6")
 		(property "Reference" "R1"
 			(at 144.78 73.66 90)
 			(show_name no)
@@ -805,7 +805,7 @@
 	)
 	(symbol
 		(lib_id "Connector:Screw_Terminal_01x02")
-		(at 128.27 86.36 270)
+		(at 128 86.36 270)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -815,8 +815,8 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "cb0fbc1f-c5ab-49bb-8d6d-25aa8e6d37a7")
-		(property "Reference" "J1"
-			(at 130.81 85.0899 90)
+		(property "Reference" "J11"
+			(at 130 85.0899 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -826,7 +826,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "Screw_Terminal_01x02"
+		(property "Value" "Screw_Terminal_01x022"
 			(at 130.81 87.6299 90)
 			(show_name no)
 			(do_not_autoplace no)

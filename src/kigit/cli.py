@@ -3,9 +3,15 @@ import os, os.path
 import sys
 import subprocess
 
-from kigit.Schema_Parser import test
+from kigit.Schema_Parser import Compare_Schema as cs
 
+#Beispielaufruf:
+cs.main("346e110591a89142498ae6c6ea5013d886e36e6e",None,"test")
+# Commit Hash 1
+# Commit Hash 2 oder None wenn er die jetzige datei benutzen soll
+# name der datei ohne endung
 
+# Der obige testaufruf sollte hier in diesem git sogar funktionieren weil im git eine kicad_sch datei liegt :)
 
 def main():
     '''
