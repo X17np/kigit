@@ -3,13 +3,12 @@ import os, os.path
 import sys
 import subprocess
 
-from kigit import diff_netcount
-
-from kigit import parser as wire_parser
+from kigit.Schema_Parser import test
 
 
 
 def main():
+    '''
     parser = argparse.ArgumentParser(description="A tool to get the diff of KiCad files.")
     parser.add_argument("-w", action="store_true", help="Returns the amount of removed and added wires.")
     parser.add_argument("-d", action="store_true", help="Returns the amount of netlist changes.")
@@ -26,6 +25,8 @@ def main():
             print(f"\033[91mMissing arguments!\033[0m")
         else:
             print(wire_parser.return_comparison(args.localfile, args.gitpath, args.remote, args.branch))
-
+    '''
 if __name__ == "__main__":
     sys.exit(main())
+
+
