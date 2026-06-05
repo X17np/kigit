@@ -6,7 +6,7 @@ import subprocess
 from kigit.Schema_Parser import Compare_Schema as cs
 
 #Beispielaufruf:
-cs.main("346e110591a89142498ae6c6ea5013d886e36e6e",None,"test")
+cs.main("346e110591a89142498ae6c6ea5013d886e36e6e","cd07f9b248d95a086d378185a13e170062760984","test")
 # Commit Hash 1
 # Commit Hash 2 oder None wenn er die jetzige datei benutzen soll
 # name der datei ohne endung
