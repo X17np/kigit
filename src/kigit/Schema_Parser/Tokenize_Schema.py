@@ -1,4 +1,4 @@
-def tokenize_kicad_schematic(file):
+def tokenize_kicad_schematic(content: str):
     """
     Read a KiCad schematic file and split its text into tokens.
 
@@ -6,7 +6,6 @@ def tokenize_kicad_schematic(file):
     the nested structure of the schematic. Quoted strings are kept together
     as one token, even when they contain spaces.
     """
-    content = file.read()
     tokens = []
     current_token = []
     index = 0

@@ -2,7 +2,7 @@ import Classes as classes
 
 import Tokenize_Schema as tokenize
 
-def parse_kicad_schematic_for_symbols(file):
+def parse_kicad_schematic_for_symbols(file : str):
     """
     Parse all placed symbols from a KiCad schematic file.
 

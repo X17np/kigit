@@ -1,7 +1,7 @@
 import Classes as classes
 import Tokenize_Schema as tokenize
 
-def parse_kicad_schematic_for_wires(file):
+def parse_kicad_schematic_for_wires(file: str):
     """
     Parse all wire definitions from a KiCad schematic file.
 
