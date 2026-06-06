@@ -1,6 +1,6 @@
-import Classes as classes
+from . import Classes as classes
 
-import Tokenize_Schema as tokenize
+from . import Tokenize_Schema as tokenize
 
 def parse_kicad_schematic_for_symbols(file : str):
     """

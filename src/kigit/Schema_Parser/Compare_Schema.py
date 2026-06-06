@@ -1,7 +1,7 @@
-import Get_Schematic as gc
-import Symbol_Parser as sp
-import Wire_Parser as wp
-from Classes import Wire, Symbol
+from . import Get_Schematic as gc
+from . import Symbol_Parser as sp
+from . import Wire_Parser as wp
+from .Classes import Wire, Symbol
 
 from typing import List
 import sys

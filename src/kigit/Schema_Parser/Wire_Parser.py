@@ -1,5 +1,5 @@
-import Classes as classes
-import Tokenize_Schema as tokenize
+from . import Classes as classes
+from . import Tokenize_Schema as tokenize
 
 def parse_kicad_schematic_for_wires(file: str):
     """
