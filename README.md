@@ -1,10 +1,11 @@
 # KiCad Diff Tool
 
-A command-line interface (CLI) tool to calculate and compare differences in KiCad files. This tool uses Git to compare your local files against a repository to determine structural changes, specifically counting **added/removed schematic wires** and **netlist changes** in PCB files.
+A command-line interface (CLI) tool to calculate and compare differences in KiCad schematic files. This tool uses Git to compare your local uncommitted files against a specific commit, or to compare two different commits. It parses the schematic S-expressions to track **added, removed, and moved wires** as well as **added, removed, and modified symbols**.
 
 ## Features
-* **Wire Comparison (`-w`)**: Parses S-expression KiCad schematic files to compare the local version against a remote Git branch, outputting the exact number of deleted and added wires.
-* **Netlist Changes (`-d`)**: Automatically finds the `.kicad_pcb` file in your local Git repository, compares it against `HEAD`, and calculates how many netlist entries were changed or replaced.
+* **Git Integration**: Directly reads `.kicad_sch` files from your Git history using commit hashes. Automatically compares against your uncommitted working directory if a second commit is not provided.
+* **Wire Comparison**: Calculates the exact number of added wires, deleted wires, and wires that have had their positions changed.
+* **Symbol Comparison**: Tracks changes to schematic symbols, detecting additions, removals, and modifications to a symbol's value, reference, or position.
 
 ## Installation
 
@@ -32,36 +33,32 @@ pip install <filename>.whl
 
 ## Usage
 
-Once installed, you can use the CLI from your terminal.
+Once installed, you can use the CLI from your terminal. 
 
-### 1. Check PCB Netlist Changes (`-d`)
-This command automatically finds the first `.kicad_pcb` file in your repository and compares it to `HEAD`.
+### 1. Compare Current Working Directory Against a Commit
+To compare the current uncommitted state of your schematic against a previous commit, provide the commit hash via `--h1` and the file name (without the `.kicad_sch` extension) via `--file`.
 
 ```bash
-difftool -d
+kigit --h1 1a2b3c4 --file my_schematic
 ```
+
+### 2. Compare Two Specific Commits
+To compare how a schematic changed between two historical commits, provide both `--h1` and `--h2`.
+
+```bash
+kigit --h1 1a2b3c4 --h2 5d6e7f8 --file my_schematic
+```
+
 **Example Output:**
 ```text
-12 netlist entries were changed
--> 4 of them were replaced (- +)
-```
-
-### 2. Compare Schematic Wires (`-w`)
-This command compares a local file against a specific branch on your remote repository. It requires the local file path and the path of the file as it is known to Git.
-
-```bash
-difftool -w --localfile ./my_schematic.kicad_sch --gitpath my_schematic.kicad_sch
-```
-**Example Output:**
-```text
-Deleted wires: 3
-Added wires: 7
-```
-
-**Advanced Wire Comparison:**
-You can specify a different remote or branch (defaults are `origin` and `main`):
-```bash
-difftool -w --localfile ./my_schematic.kicad_sch --gitpath my_schematic.kicad_sch --remote upstream --branch dev-branch
+Wire Changes:
+	7 Wire added
+	3 Wire removed
+	2 Wire positions changed
+Symbol Changes:
+	1 Symbol added
+	2 Symbol value changed
+	1 Symbol reference changed
 ```
 
 ## Command Line Arguments
@@ -69,9 +66,6 @@ difftool -w --localfile ./my_schematic.kicad_sch --gitpath my_schematic.kicad_sc
 | Argument | Description | Required | Default |
 | :--- | :--- | :---: | :--- |
 | `-h`, `--help` | Shows the help message and exits. | No | |
-| `-w` | Calculates the amount of removed and added wires. | No | |
-| `-d` | Calculates the amount of netlist changes in `.kicad_pcb`. | No | |
-| `--localfile` | Path to the local KiCad file to check. | Yes (for `-w`) | |
-| `--gitpath` | Path of the file inside the Git repository. | Yes (for `-w`) | |
-| `--remote` | Name of the remote repository to fetch from. | No | `origin` |
-| `--branch` | Name of the branch to compare against. | No | `main` |
+| `--h1` | Hash value of the first commit (the "before" state). | Yes | |
+| `--h2` | Hash value of the second commit (the "after" state). If omitted, the tool uses the uncommitted file in your current working directory. | No | `None` |
+| `--file` | Name of the schematic file to compare **without the extension** (e.g., `example.kicad_sch` -> `example`). | Yes | |
