@@ -36,17 +36,17 @@ pip install <filename>.whl
 Once installed, you can use the CLI from your terminal. 
 
 ### 1. Compare Current Working Directory Against a Commit
-To compare the current uncommitted state of your schematic against a previous commit, provide the commit hash via `--h1` and the file name (without the `.kicad_sch` extension) via `--file`.
+To compare the current uncommitted state of your schematic against a previous commit, provide the commit hash via `--c1` and the file name (without the `.kicad_sch` extension) via `--file`.
 
 ```bash
-kigit --h1 1a2b3c4 --file my_schematic
+kigit --c1 1a2b3c4 --file my_schematic
 ```
 
 ### 2. Compare Two Specific Commits
-To compare how a schematic changed between two historical commits, provide both `--h1` and `--h2`.
+To compare how a schematic changed between two historical commits, provide both `--c1` and `--c2`.
 
 ```bash
-kigit --h1 1a2b3c4 --h2 5d6e7f8 --file my_schematic
+kigit --c1 1a2b3c4 --c2 5d6e7f8 --file my_schematic
 ```
 
 **Example Output:**
@@ -66,6 +66,6 @@ Symbol Changes:
 | Argument | Description | Required | Default |
 | :--- | :--- | :---: | :--- |
 | `-h`, `--help` | Shows the help message and exits. | No | |
-| `--h1` | Hash value of the first commit (the "before" state). | Yes | |
-| `--h2` | Hash value of the second commit (the "after" state). If omitted, the tool uses the uncommitted file in your current working directory. | No | `None` |
+| `--c1` | Hash value of the first commit (the "before" state). | Yes | |
+| `--c2` | Hash value of the second commit (the "after" state). If omitted, the tool uses the uncommitted file in your current working directory. | No | `None` |
 | `--file` | Name of the schematic file to compare **without the extension** (e.g., `example.kicad_sch` -> `example`). | Yes | |
