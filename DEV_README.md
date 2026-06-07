@@ -1,21 +1,23 @@
 ### Requirements:
 
 - Python
-- pip/pipx (fürs installieren von uv)
+- pip/pipx (to install uv)
 - pip install uv
 
-### Zum Testen im Selben Ordner:
+### To test in the same folder:
 uv sync 
-uv run kigit <Argumente>
+uv run kigit <arguments>
 
 
-#### Zum globalen Testen (in allen möglichen Repos):
-uv sync             (bei neuen dependencies / imported libs)
+#### For testing the programm globally (in all possible Repos):
+uv sync             (when new libaries were imported)
 uv tool install -e .   
 
 
-Bei Warning auf Windows:
-    warning: `C:\Users\David\.local\bin` is not on your PATH. To use installed tools, run `$env:PATH = "C:\Users\David\.local\bin;$env:PATH"` or `uv tool update-shell`. ""
+When this warning happens on windows:
+    warning: `C:\...` is not on your PATH. To use installed tools, run `$env:PATH = "C:\...;$env:PATH"` or `uv tool update-shell`. ""
 -> uv tool update-shell
 
-kigit <Argumente>   (geht überall)
+After following the above steps you can use the command on your whole system:
+
+kigit <arguments>
