@@ -4,15 +4,15 @@ from git import Repo, InvalidGitRepositoryError, NoSuchPathError
 
 def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
     """
-    Liest eine .kicad_sch Datei entweder:
-    - aus einem Git-Commit (historisch)
-    - oder aus dem aktuellen Working Directory (uncommitted state), wenn commit_hash=None
+    Reads a .kicad_sch file either:
+    - from a Git commit (historical)
+    - or from the current working directory (uncommitted state), if `commit_hash=None`
     """
 
     try:
         repo = Repo(os.getcwd(), search_parent_directories=True)
     except (InvalidGitRepositoryError, NoSuchPathError):
-        raise RuntimeError(f"Kein Git-Repository gefunden in {os.getcwd()}")
+        raise RuntimeError(f"No Git-Repository was found here {os.getcwd()}")
 
     target_filename = f"{schema_name}.kicad_sch"
 
@@ -32,12 +32,12 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
 
         if not matches:
             raise FileNotFoundError(
-                f"Datei '{target_filename}' nicht im Working Directory gefunden."
+                f"File '{target_filename}' not found in the working directory."
             )
 
         if len(matches) > 1:
             raise ValueError(
-                "Mehrdeutige Datei im Working Directory gefunden:\n"
+                "Ambiguous file found in the working directory:\n"
                 + "\n".join(matches)
             )
 
@@ -50,7 +50,7 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
     try:
         commit = repo.commit(commit_hash)
     except Exception as exc:
-        raise ValueError(f"Ungültige Commit-Referenz: {commit_hash}") from exc
+        raise ValueError(f"Invalid commit reference: {commit_hash}") from exc
 
     matches = []
 
@@ -73,13 +73,13 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
 
     if not matches:
         raise FileNotFoundError(
-            f"Datei '{target_filename}' im Commit '{commit_hash}' nicht gefunden."
+            f"File '{target_filename}' not found in commit '{commit_hash}'"
         )
 
     if len(matches) > 1:
         paths = [m.path for m in matches]
         raise ValueError(
-            "Mehrdeutige Datei im Commit gefunden:\n" + "\n".join(paths)
+            "Ambiguous file found in the commit:\n" + "\n".join(paths)
         )
 
     return matches[0].data_stream.read().decode("utf-8")
