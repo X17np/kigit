@@ -22,7 +22,10 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
     if commit_hash is None:
         matches = []
 
-        for root, _, files in os.walk(repo.working_tree_dir):
+        for root, dirs, files in os.walk(repo.working_tree_dir):
+            # IGNORE .history folders
+            dirs[:] = [d for d in dirs if d != ".history"]
+
             if target_filename in files:
                 full_path = os.path.join(root, target_filename)
                 matches.append(full_path)
@@ -53,6 +56,10 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
 
     def walk_tree(tree, current_path=""):
         for item in tree:
+            # IGNORE .history folders in git tree
+            if item.type == "tree" and item.name == ".history":
+                continue
+
             if item.type == "tree":
                 walk_tree(
                     item,

@@ -32,7 +32,9 @@ def main(commit_before, commit_after, schema_name):
     commit1 = get_info_from_schema(commit_before, schema_name)
     commit2 = get_info_from_schema(commit_after, schema_name)
 
-    wire_message = compare_wires(commit1["Wires"],commit2["Wires"]) + "\n"
+    wire_message = compare_wires(commit1["Wires"],commit2["Wires"])
+    if wire_message != "":
+        wire_message += "\n"
     symbol_message = compare_symbols(commit1["Symbols"],commit2["Symbols"])
 
     return wire_message + symbol_message
@@ -132,6 +134,42 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
     if not lines:
         return ""
 
-    return "Symbol Changes:\n\t" + "\n\t".join(lines)
+    result = "Symbol Changes:\n\t" + "\n\t".join(lines)
+
+    # --------------------
+    # DETAIL BLOCK
+    # --------------------
+    detail_lines: List[str] = []
+
+    # removed
+    for uid in removed:
+        s = old_map[uid]
+        detail_lines.append(f"{s.value} ({s.reference}) was removed")
+
+    # added
+    for uid in added:
+        s = new_map[uid]
+        detail_lines.append(f"{s.value} ({s.reference}) was added")
+
+    # modified
+    for uid in common:
+        old = old_map[uid]
+        new = new_map[uid]
+
+        prefix = f"{old.value} ({old.reference})"
+
+        if old.position != new.position:
+            detail_lines.append(f"{prefix}'s position was changed")
+
+        if old.value != new.value:
+            detail_lines.append(f"{prefix}'s value was changed to {new.value}")
+
+        if old.reference != new.reference:
+            detail_lines.append(f"{prefix}'s reference was changed to {new.reference}")
+
+    if detail_lines:
+        result += "\nSymbol Details:\n\t" + "\n\t".join(detail_lines)
+
+    return result
 
 

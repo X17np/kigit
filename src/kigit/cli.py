@@ -10,7 +10,7 @@ def main():
     parser.add_argument("--file", type=str, help="Required. Name of the file to compare without extension. (example.kicad_sch -> example)", required=True)
     args = parser.parse_args()
 
-    print(cs.main(args.h1, args.h2, args.file))
+    print(cs.main(args.h1, args.h2, args.file), end="")
 
 if __name__ == "__main__":
     sys.exit(main())
