@@ -28,7 +28,7 @@ wheels = [
 
 [[package]]
 name = "kigit"
-version = "0.2.1"
+version = "0.2.4"
 source = { editable = "." }
 dependencies = [
     { name = "gitpython" },
