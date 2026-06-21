@@ -104,13 +104,25 @@ def create_symbol(symbol_tokens):
     - the symbol reference
     - the symbol position
     - the symbol uuid
+    - the symbol rotation
+    - the symbol footprint
+    - the symbol description
+    - the symbol in_bom status
+    - the symbol on_board status
+    - the symbol dnp status
     """
     value = read_property_value(symbol_tokens, "Value")
     reference = read_property_value(symbol_tokens, "Reference")
     position = read_symbol_position(symbol_tokens)
     uuid = read_symbol_uuid(symbol_tokens)
+    rotation = read_symbol_rotation(symbol_tokens)
+    footprint = read_symbol_footprint(symbol_tokens)
+    description = read_symbol_description(symbol_tokens, "Description")
+    in_bom = read_symbol_in_bom(symbol_tokens)
+    on_board = read_symbol_on_board(symbol_tokens)
+    dnp = read_symbol_dnp(symbol_tokens)
 
-    return classes.Symbol(value, reference, uuid, position)
+    return classes.Symbol(value, reference, uuid, position, rotation, footprint, description, in_bom, on_board, dnp)
 
 
 def read_property_value(symbol_tokens, property_name):
@@ -165,6 +177,27 @@ def read_symbol_position(symbol_tokens):
 
     raise ValueError("Symbol is missing a valid position.")
 
+def read_symbol_rotation(symbol_tokens):
+    """
+    Find and return the rotation of a symbol.
+
+    KiCad symbols usually store position and rotation like:
+    ( at x y rotation )
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 5:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "at"
+            and symbol_tokens[index + 5] == ")"
+        ):
+            return float(symbol_tokens[index + 4])
+
+        index += 1
+
+    raise ValueError("Symbol is missing a valid rotation.")
+
 def read_symbol_uuid(symbol_tokens):
     """
     Find and return the UUID of a symbol.
@@ -185,3 +218,127 @@ def read_symbol_uuid(symbol_tokens):
         index += 1
 
     raise ValueError("Symbol is missing a uuid.")
+
+def read_symbol_footprint(symbol_tokens):
+    """
+    Find and return the footprint of a symbol.
+
+    KiCad symbol properties usually look like:
+    ( property "Footprint" "Resistor_SMD:R_0805_2012Metric" ... )
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 4:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "property"
+            and symbol_tokens[index + 2] == "Footprint"
+        ):
+            return symbol_tokens[index + 3]
+
+        index += 1
+
+    raise ValueError("Symbol is missing the Footprint property.")
+
+def read_symbol_description(symbol_tokens, property_name="Description"):
+    """
+    Find and return the description of a symbol.
+
+    KiCad symbol properties usually look like:
+    ( property "Description" "Some text" ... )
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 4:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "property"
+            and symbol_tokens[index + 2] == property_name
+        ):
+            return symbol_tokens[index + 3]
+
+        index += 1
+
+    raise ValueError(f"Symbol is missing the {property_name} property.")
+
+def read_symbol_in_bom(symbol_tokens):
+    """
+    Find and return the in_bom flag of a symbol.
+
+    KiCad symbols usually store this flag like:
+    ( in_bom yes )
+    or
+    ( in_bom no )
+
+    This parser returns True only if the value is "yes".
+    If the flag is missing, False is returned.
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 3:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "in_bom"
+            and symbol_tokens[index + 3] == ")"
+        ):
+            return symbol_tokens[index + 2].lower() == "yes"
+
+        index += 1
+
+    return False
+
+
+def read_symbol_on_board(symbol_tokens):
+    """
+    Find and return the on_board flag of a symbol.
+
+    KiCad symbols usually store this flag like:
+    ( on_board yes )
+    or
+    ( on_board no )
+
+    This parser returns True only if the value is "yes".
+    If the flag is missing, False is returned.
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 3:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "on_board"
+            and symbol_tokens[index + 3] == ")"
+        ):
+            return symbol_tokens[index + 2].lower() == "yes"
+
+        index += 1
+
+    return False
+
+
+def read_symbol_dnp(symbol_tokens):
+    """
+    Find and return the dnp flag of a symbol.
+
+    KiCad symbols usually store this flag like:
+    ( dnp yes )
+    or
+    ( dnp no )
+
+    DNP means "Do Not Populate".
+
+    This parser returns True only if the value is "yes".
+    If the flag is missing, False is returned.
+    """
+    index = 0
+
+    while index < len(symbol_tokens) - 3:
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "dnp"
+            and symbol_tokens[index + 3] == ")"
+        ):
+            return symbol_tokens[index + 2].lower() == "yes"
+
+        index += 1
+
+    return False
