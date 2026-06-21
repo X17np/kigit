@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
 
 # Virtual Environments
 .venv/
@@ -10,7 +11,7 @@ env/
 ENV/
 
 # IDEs
-.vscode/
+#.vscode/ to fix imports
 .idea/
 
 # macOS
