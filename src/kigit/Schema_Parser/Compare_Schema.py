@@ -7,29 +7,37 @@ from typing import List
 import sys
 
 def get_info_from_schema(commit_hash, schema_name):
+    schema = gc.get_schema_from_commit(commit_hash, schema_name)
+    symbols = sp.parse_kicad_schematic_for_symbols(schema)
+    wires = wp.parse_kicad_schematic_for_wires(schema)
+    return {"Wires":wires,"Symbols":symbols}
+
+    
+
+
+def main(commit_before, commit_after, schema_name):
     try:
-        schema = gc.get_schema_from_commit(commit_hash, schema_name)
-        symbols = sp.parse_kicad_schematic_for_symbols(schema)
-        wires = wp.parse_kicad_schematic_for_wires(schema)
-        return {"Wires":wires,"Symbols":symbols}
+        # Validate and resolve optional commit hashes
+        if commit_before is None and commit_after is not None:
+            raise ValueError("Commit before cannot be None if commit after is provided.")
+
+        if commit_before is None:
+            commit_before = "origin/main"
+            commit_after = None
+
+        commit1 = get_info_from_schema(commit_before, schema_name)
+        commit2 = get_info_from_schema(commit_after, schema_name)
+
+        wire_message = format_wires(compare_wires(commit1["Wires"],commit2["Wires"]))
+        if wire_message != "":
+            wire_message += "\n"
+        symbol_message = format_symbols(compare_symbols(commit1["Symbols"],commit2["Symbols"]))
+
+        return wire_message + symbol_message
 
     except Exception as exc:
         print(f"Error: {exc}")
         sys.exit(1)
-
-
-def main(commit_before, commit_after, schema_name):
-    # commit hash = None means it takes the current file
-
-    commit1 = get_info_from_schema(commit_before, schema_name)
-    commit2 = get_info_from_schema(commit_after, schema_name)
-
-    wire_message = format_wires(compare_wires(commit1["Wires"],commit2["Wires"]))
-    if wire_message != "":
-        wire_message += "\n"
-    symbol_message = format_symbols(compare_symbols(commit1["Symbols"],commit2["Symbols"]))
-
-    return wire_message + symbol_message
 
 
 def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:
