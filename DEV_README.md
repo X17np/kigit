@@ -21,3 +21,6 @@ When this warning happens on windows:
 After following the above steps you can use the command on your whole system:
 
 kigit <arguments>
+
+#### Run the pytests:
+uv run pytest
