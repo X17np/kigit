@@ -7,9 +7,11 @@ def findfile():
     if not pro_files:
         return None
         
-    base_name = os.path.splitext(pro_files[0])[0]
-    main_sch = f"{base_name}.kicad_sch"
-    
-    if os.path.exists(main_sch):
-        return main_sch
+    for pro in pro_files:
+        base_name = os.path.splitext(pro)[0]
+        main_sch = f"{base_name}.kicad_sch"
+        
+        if os.path.exists(main_sch):
+            return main_sch
+            
     return None
