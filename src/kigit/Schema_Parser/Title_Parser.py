@@ -20,7 +20,8 @@ def parse_kicad_schematic_for_title_block(file : str):
 
         index += 1
 
-    raise ValueError("Schematic file does not contain a title_block.")
+    # if no titleblock is found return None
+    return None
 
 def starts_title_block_expression(tokens, index):
     """

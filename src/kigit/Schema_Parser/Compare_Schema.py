@@ -11,24 +11,12 @@ def get_info_from_schema(commit_hash, schema_name):
     schema = gc.get_schema_from_commit(commit_hash, schema_name)
     symbols = sp.parse_kicad_schematic_for_symbols(schema)
     wires = wp.parse_kicad_schematic_for_wires(schema)
-    title = tp.parse_kicad_schematic_for_title_block(schema)
-    return {"Wires":wires,"Symbols":symbols, "Title": title}
+    # title = tp.parse_kicad_schematic_for_title_block(schema)
+    return {"Wires":wires,"Symbols":symbols} # "Title": title
 
-
-current_message_count = 0
-def format_message(message):
-    if message != "":
-        if current_message_count == 0:
-            return message
-        else:
-            current_message_count += 1
-            return "\n"+message
-    else:
-        return ""
 
 
 def main(commit_before, commit_after, schema_name):
-    global current_message_count
     try:
         # Validate and resolve optional commit hashes
         if commit_before is None and commit_after is not None:
@@ -41,12 +29,14 @@ def main(commit_before, commit_after, schema_name):
         commit1 = get_info_from_schema(commit_before, schema_name)
         commit2 = get_info_from_schema(commit_after, schema_name)
 
-        current_message_count = 0
-        wire_message = format_message( format_wires( compare_wires(commit1["Wires"],commit2["Wires"]) ) )
-        symbol_message = format_message( format_symbols( compare_symbols(commit1["Symbols"],commit2["Symbols"]) ) )
-        title_message = format_message( format_title( compare_title(commit1["Title"], commit2["Title"]) ) )
+        messages = [
+            format_wires(compare_wires(commit1["Wires"], commit2["Wires"])),
+            format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"])),
+            # format_title(compare_title(commit1["Title"], commit2["Title"]))
+        ]
 
-        return wire_message + symbol_message + title_message
+        # Filter out empty messages and join them with a single newline
+        return "\n".join([msg for msg in messages if msg])
 
     except Exception as exc:
         print(f"Error: {exc}")
@@ -244,6 +234,13 @@ def format_symbols(changes: dict) -> str:
 
 
 def compare_title(old_tb, new_tb) -> dict:
+    if old_tb is None and new_tb is None:
+        return {}
+    if old_tb is None:
+        return {"added": True}
+    if new_tb is None:
+        return {"removed": True}
+
     changes = {}
     
     if old_tb.title != new_tb.title:
@@ -263,13 +260,18 @@ def format_title(changes: dict) -> str:
 
     detail_lines = []
     
-    if "title" in changes:
-        detail_lines.append(f"Title was changed to {changes['title']}")
-    if "company" in changes:
-        detail_lines.append(f"Company was changed to {changes['company']}")
-    if "date" in changes:
-        detail_lines.append(f"Date was changed to {changes['date']}")
-    if "revision" in changes:
-        detail_lines.append(f"Revision was changed to {changes['revision']}")
+    if changes.get("added"):
+        detail_lines.append("Titleblock was added")
+    elif changes.get("removed"):
+        detail_lines.append("Titleblock was removed")
+    else:
+        if "title" in changes:
+            detail_lines.append(f"Title was changed to {changes['title']}")
+        if "company" in changes:
+            detail_lines.append(f"Company was changed to {changes['company']}")
+        if "date" in changes:
+            detail_lines.append(f"Date was changed to {changes['date']}")
+        if "revision" in changes:
+            detail_lines.append(f"Revision was changed to {changes['revision']}")
 
-    return "Titleblock Details:\n\t" + "\n\t".join(detail_lines)
+    return "Titleblock Changes:\n\t" + "\n\t".join(detail_lines)
