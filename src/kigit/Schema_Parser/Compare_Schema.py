@@ -1,6 +1,7 @@
 from . import Get_Schematic as gc
 from . import Symbol_Parser as sp
 from . import Wire_Parser as wp
+from . import Title_Parser as tp
 from .Classes import Wire, Symbol
 
 from typing import List
@@ -10,12 +11,24 @@ def get_info_from_schema(commit_hash, schema_name):
     schema = gc.get_schema_from_commit(commit_hash, schema_name)
     symbols = sp.parse_kicad_schematic_for_symbols(schema)
     wires = wp.parse_kicad_schematic_for_wires(schema)
-    return {"Wires":wires,"Symbols":symbols}
+    title = tp.parse_kicad_schematic_for_title_block(schema)
+    return {"Wires":wires,"Symbols":symbols, "Title": title}
 
-    
+
+current_message_count = 0
+def format_message(message):
+    if message != "":
+        if current_message_count == 0:
+            return message
+        else:
+            current_message_count += 1
+            return "\n"+message
+    else:
+        return ""
 
 
 def main(commit_before, commit_after, schema_name):
+    global current_message_count
     try:
         # Validate and resolve optional commit hashes
         if commit_before is None and commit_after is not None:
@@ -28,12 +41,12 @@ def main(commit_before, commit_after, schema_name):
         commit1 = get_info_from_schema(commit_before, schema_name)
         commit2 = get_info_from_schema(commit_after, schema_name)
 
-        wire_message = format_wires(compare_wires(commit1["Wires"],commit2["Wires"]))
-        if wire_message != "":
-            wire_message += "\n"
-        symbol_message = format_symbols(compare_symbols(commit1["Symbols"],commit2["Symbols"]))
+        current_message_count = 0
+        wire_message = format_message( format_wires( compare_wires(commit1["Wires"],commit2["Wires"]) ) )
+        symbol_message = format_message( format_symbols( compare_symbols(commit1["Symbols"],commit2["Symbols"]) ) )
+        title_message = format_message( format_title( compare_title(commit1["Title"], commit2["Title"]) ) )
 
-        return wire_message + symbol_message
+        return wire_message + symbol_message + title_message
 
     except Exception as exc:
         print(f"Error: {exc}")
@@ -94,6 +107,12 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
     value_changes = 0
     position_changes = 0
     reference_changes = 0
+    rotation_changes = 0
+    footprint_changes = 0
+    description_changes = 0
+    in_bom_changes = 0
+    on_board_changes = 0
+    dnp_changes = 0
     modified_symbols = []
 
     for uid in common:
@@ -103,21 +122,40 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         val_changed = old.value != new.value
         pos_changed = old.position != new.position
         ref_changed = old.reference != new.reference
+        rot_changed = old.rotation != new.rotation
+        fp_changed = old.footprint != new.footprint
+        desc_changed = old.description != new.description
+        in_bom_changed = old.in_bom != new.in_bom
+        on_board_changed = old.on_board != new.on_board
+        dnp_changed = old.dnp != new.dnp
 
-        if val_changed:
-            value_changes += 1
-        if pos_changed:
-            position_changes += 1
-        if ref_changed:
-            reference_changes += 1
+        if val_changed: value_changes += 1
+        if pos_changed: position_changes += 1
+        if ref_changed: reference_changes += 1
+        if rot_changed: rotation_changes += 1
+        if fp_changed: footprint_changes += 1
+        if desc_changed: description_changes += 1
+        if in_bom_changed: in_bom_changes += 1
+        if on_board_changed: on_board_changes += 1
+        if dnp_changed: dnp_changes += 1
 
-        if val_changed or pos_changed or ref_changed:
+        if any([
+            val_changed, pos_changed, ref_changed, rot_changed, 
+            fp_changed, desc_changed, in_bom_changed, 
+            on_board_changed, dnp_changed
+        ]):
             modified_symbols.append({
                 "old": old,
                 "new": new,
                 "val_changed": val_changed,
                 "pos_changed": pos_changed,
-                "ref_changed": ref_changed
+                "ref_changed": ref_changed,
+                "rot_changed": rot_changed,
+                "fp_changed": fp_changed,
+                "desc_changed": desc_changed,
+                "in_bom_changed": in_bom_changed,
+                "on_board_changed": on_board_changed,
+                "dnp_changed": dnp_changed
             })
 
     return {
@@ -126,6 +164,12 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         "value_changes": value_changes,
         "position_changes": position_changes,
         "reference_changes": reference_changes,
+        "rotation_changes": rotation_changes,
+        "footprint_changes": footprint_changes,
+        "description_changes": description_changes,
+        "in_bom_changes": in_bom_changes,
+        "on_board_changes": on_board_changes,
+        "dnp_changes": dnp_changes,
         "added": [new_map[uid] for uid in added],
         "removed": [old_map[uid] for uid in removed],
         "modified": modified_symbols
@@ -144,6 +188,18 @@ def format_symbols(changes: dict) -> str:
         lines.append(f"{changes['position_changes']} Symbol position changed")
     if changes.get("reference_changes"):
         lines.append(f"{changes['reference_changes']} Symbol reference changed")
+    if changes.get("rotation_changes"):
+        lines.append(f"{changes['rotation_changes']} Symbol rotation changed")
+    if changes.get("footprint_changes"):
+        lines.append(f"{changes['footprint_changes']} Symbol footprint changed")
+    if changes.get("description_changes"):
+        lines.append(f"{changes['description_changes']} Symbol description changed")
+    if changes.get("in_bom_changes"):
+        lines.append(f"{changes['in_bom_changes']} Symbol in_bom status changed")
+    if changes.get("on_board_changes"):
+        lines.append(f"{changes['on_board_changes']} Symbol on_board status changed")
+    if changes.get("dnp_changes"):
+        lines.append(f"{changes['dnp_changes']} Symbol dnp status changed")
 
     if not lines:
         return ""
@@ -162,12 +218,24 @@ def format_symbols(changes: dict) -> str:
         new = mod["new"]
         prefix = f"{old.value} ({old.reference})"
 
-        if mod["pos_changed"]:
+        if mod.get("pos_changed"):
             detail_lines.append(f"{prefix}'s position was changed")
-        if mod["val_changed"]:
+        if mod.get("val_changed"):
             detail_lines.append(f"{prefix}'s value was changed to {new.value}")
-        if mod["ref_changed"]:
+        if mod.get("ref_changed"):
             detail_lines.append(f"{prefix}'s reference was changed to {new.reference}")
+        if mod.get("rot_changed"):
+            detail_lines.append(f"{prefix}'s rotation was changed to {new.rotation}")
+        if mod.get("fp_changed"):
+            detail_lines.append(f"{prefix}'s footprint was changed to {new.footprint}")
+        if mod.get("desc_changed"):
+            detail_lines.append(f"{prefix}'s description was changed to {new.description}")
+        if mod.get("in_bom_changed"):
+            detail_lines.append(f"{prefix}'s in_bom status was changed to {new.in_bom}")
+        if mod.get("on_board_changed"):
+            detail_lines.append(f"{prefix}'s on_board status was changed to {new.on_board}")
+        if mod.get("dnp_changed"):
+            detail_lines.append(f"{prefix}'s dnp status was changed to {new.dnp}")
 
     if detail_lines:
         result += "\nSymbol Details:\n\t" + "\n\t".join(detail_lines)
@@ -175,3 +243,33 @@ def format_symbols(changes: dict) -> str:
     return result
 
 
+def compare_title(old_tb: TitleBlock, new_tb: TitleBlock) -> dict:
+    changes = {}
+    
+    if old_tb.title != new_tb.title:
+        changes["title"] = new_tb.title
+    if old_tb.company != new_tb.company:
+        changes["company"] = new_tb.company
+    if old_tb.date != new_tb.date:
+        changes["date"] = new_tb.date
+    if old_tb.revision != new_tb.revision:
+        changes["revision"] = new_tb.revision
+        
+    return changes
+
+def format_title(changes: dict) -> str:
+    if not changes:
+        return ""
+
+    detail_lines = []
+    
+    if "title" in changes:
+        detail_lines.append(f"Title was changed to {changes['title']}")
+    if "company" in changes:
+        detail_lines.append(f"Company was changed to {changes['company']}")
+    if "date" in changes:
+        detail_lines.append(f"Date was changed to {changes['date']}")
+    if "revision" in changes:
+        detail_lines.append(f"Revision was changed to {changes['revision']}")
+
+    return "Titleblock Details:\n\t" + "\n\t".join(detail_lines)
