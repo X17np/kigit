@@ -243,7 +243,7 @@ def format_symbols(changes: dict) -> str:
     return result
 
 
-def compare_title(old_tb: TitleBlock, new_tb: TitleBlock) -> dict:
+def compare_title(old_tb, new_tb) -> dict:
     changes = {}
     
     if old_tb.title != new_tb.title:
