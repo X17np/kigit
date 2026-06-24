@@ -16,7 +16,6 @@ def main():
 
     if args.file == None:
         files = glob.glob("**/*.kicad_sch", recursive=True)
-        print(files)
         if len(files) == 1:
             file = files[0]
         else:
