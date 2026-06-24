@@ -2,7 +2,7 @@ import os
 from git import Repo, InvalidGitRepositoryError, NoSuchPathError
 
 
-def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
+def get_schema_from_commit(commit_hash: str | None, schema_path: str) -> str:
     """
     Reads a .kicad_sch file either:
     - from a Git commit (historical)
@@ -14,34 +14,18 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
     except (InvalidGitRepositoryError, NoSuchPathError):
         raise RuntimeError(f"No Git-Repository was found here {os.getcwd()}")
 
-    target_filename = f"{schema_name}.kicad_sch"
-
     # =========================
     # CASE 1: Working Directory (uncommitted)
     # =========================
     if commit_hash is None:
-        matches = []
+        full_path = os.path.join(repo.working_tree_dir, schema_path)
 
-        for root, dirs, files in os.walk(repo.working_tree_dir):
-            # IGNORE .history folders
-            dirs[:] = [d for d in dirs if d != ".history"]
-
-            if target_filename in files:
-                full_path = os.path.join(root, target_filename)
-                matches.append(full_path)
-
-        if not matches:
+        if not os.path.exists(full_path):
             raise FileNotFoundError(
-                f"File '{target_filename}' not found in the working directory."
+                f"File '{schema_path}' not found in the working directory."
             )
 
-        if len(matches) > 1:
-            raise ValueError(
-                "Ambiguous file found in the working directory:\n"
-                + "\n".join(matches)
-            )
-
-        with open(matches[0], "r", encoding="utf-8") as f:
+        with open(full_path, "r", encoding="utf-8") as f:
             return f.read()
 
     # =========================
@@ -52,34 +36,12 @@ def get_schema_from_commit(commit_hash: str | None, schema_name: str) -> str:
     except Exception as exc:
         raise ValueError(f"Invalid commit reference: {commit_hash}") from exc
 
-    matches = []
-
-    def walk_tree(tree, current_path=""):
-        for item in tree:
-            # IGNORE .history folders in git tree
-            if item.type == "tree" and item.name == ".history":
-                continue
-
-            if item.type == "tree":
-                walk_tree(
-                    item,
-                    f"{current_path}/{item.name}" if current_path else item.name
-                )
-
-            elif item.type == "blob" and item.name == target_filename:
-                matches.append(item)
-
-    walk_tree(commit.tree)
-
-    if not matches:
+    try:
+        # Access the blob directly via its relative path in the git tree
+        blob = commit.tree[schema_path]
+    except KeyError:
         raise FileNotFoundError(
-            f"File '{target_filename}' not found in commit '{commit_hash}'"
+            f"File '{schema_path}' not found in commit '{commit_hash}'"
         )
 
-    if len(matches) > 1:
-        paths = [m.path for m in matches]
-        raise ValueError(
-            "Ambiguous file found in the commit:\n" + "\n".join(paths)
-        )
-
-    return matches[0].data_stream.read().decode("utf-8")
+    return blob.data_stream.read().decode("utf-8")
