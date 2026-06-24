@@ -11,8 +11,8 @@ def get_info_from_schema(commit_hash, schema_name):
     schema = gc.get_schema_from_commit(commit_hash, schema_name)
     symbols = sp.parse_kicad_schematic_for_symbols(schema)
     wires = wp.parse_kicad_schematic_for_wires(schema)
-    # title = tp.parse_kicad_schematic_for_title_block(schema)
-    return {"Wires":wires,"Symbols":symbols} # "Title": title
+    title = tp.parse_kicad_schematic_for_title_block(schema)
+    return {"Wires":wires,"Symbols":symbols, "Title": title}
 
 
 
@@ -32,7 +32,7 @@ def main(commit_before, commit_after, schema_name):
         messages = [
             format_wires(compare_wires(commit1["Wires"], commit2["Wires"])),
             format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"])),
-            # format_title(compare_title(commit1["Title"], commit2["Title"]))
+            format_title(compare_title(commit1["Title"], commit2["Title"]))
         ]
 
         # Filter out empty messages and join them with a single newline
@@ -234,23 +234,20 @@ def format_symbols(changes: dict) -> str:
 
 
 def compare_title(old_tb, new_tb) -> dict:
-    if old_tb is None and new_tb is None:
-        return {}
-    if old_tb is None:
-        return {"added": True}
-    if new_tb is None:
-        return {"removed": True}
-
     changes = {}
     
-    if old_tb.title != new_tb.title:
-        changes["title"] = new_tb.title
-    if old_tb.company != new_tb.company:
-        changes["company"] = new_tb.company
-    if old_tb.date != new_tb.date:
-        changes["date"] = new_tb.date
-    if old_tb.revision != new_tb.revision:
-        changes["revision"] = new_tb.revision
+    # Compare standard string attributes
+    for attr in ["title", "company", "date", "revision"]:
+        old_val = getattr(old_tb, attr, None) if old_tb else None
+        new_val = getattr(new_tb, attr, None) if new_tb else None
+        if old_val != new_val:
+            changes[attr] = (old_val, new_val)
+            
+    # Compare comments list attribute
+    old_comments = old_tb.comments if (old_tb and old_tb.comments) else []
+    new_comments = new_tb.comments if (new_tb and new_tb.comments) else []
+    if old_comments != new_comments:
+        changes["comments"] = (old_comments, new_comments)
         
     return changes
 
@@ -259,19 +256,42 @@ def format_title(changes: dict) -> str:
         return ""
 
     detail_lines = []
+    fields = [
+        ("title", "Title", False),
+        ("company", "Company", False),
+        ("date", "Date", False),
+        ("revision", "Revision", False),
+        ("comments", "Comments", True)
+    ]
     
-    if changes.get("added"):
-        detail_lines.append("Titleblock was added")
-    elif changes.get("removed"):
-        detail_lines.append("Titleblock was removed")
-    else:
-        if "title" in changes:
-            detail_lines.append(f"Title was changed to {changes['title']}")
-        if "company" in changes:
-            detail_lines.append(f"Company was changed to {changes['company']}")
-        if "date" in changes:
-            detail_lines.append(f"Date was changed to {changes['date']}")
-        if "revision" in changes:
-            detail_lines.append(f"Revision was changed to {changes['revision']}")
+    for field, label, is_list in fields:
+        if field in changes:
+            old_val, new_val = changes[field]
+            
+            if field == "comments":
+                if not new_val:
+                    for item in old_val:
+                        ident = item[0] if isinstance(item, (tuple, list)) else item
+                        detail_lines.append(f"Comment {ident} was removed")
+                elif not old_val:
+                    for item in new_val:
+                        if isinstance(item, (tuple, list)) and len(item) >= 2:
+                            detail_lines.append(f"Comment{item[0]} was added: {item[1]}")
+                        else:
+                            detail_lines.append(f"Comment was added: {item}")
+                else:
+                    detail_lines.append("Comments were changed to:")
+                    for item in new_val:
+                        if isinstance(item, (tuple, list)) and len(item) >= 2:
+                            detail_lines.append(f"\tComment {item[0]}: {item[1]}")
+                        else:
+                            detail_lines.append(f"\tComment: {item}")
+            else:
+                if new_val is None:
+                    detail_lines.append(f"{label} was removed")
+                elif old_val is None:
+                    detail_lines.append(f"{label} was added: {new_val}")
+                else:
+                    detail_lines.append(f"{label} was changed to {new_val}")
 
     return "Titleblock Changes:\n\t" + "\n\t".join(detail_lines)
