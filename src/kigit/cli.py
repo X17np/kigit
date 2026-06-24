@@ -7,7 +7,7 @@ from kigit.FileFinder import findfile
 
 def main():
     parser = argparse.ArgumentParser(description="A tool to get the diff of KiCad files.")
-    parser.add_argument("c1", type=str, help="Required. Identifier of the first commit.")
+    parser.add_argument("c1", type=str, help="Optional. Identifier of the first commit. Will use HEAD if not specified", default=None, nargs="?")
     parser.add_argument("c2", type=str, help="Optional. Identifier of the second commit.", default=None, nargs="?")
     parser.add_argument("--file", type=str, help="Optional, will choose file in working directory if not specified. Name of the file to compare without extension. (example.kicad_sch -> example)")
     args = parser.parse_args()
@@ -15,7 +15,8 @@ def main():
     file = args.file
 
     if args.file == None:
-        files = glob.glob("*.kicad_sch")
+        files = glob.glob("**/*.kicad_sch", recursive=True)
+        print(files)
         if len(files) == 1:
             file = files[0]
         else:
@@ -23,7 +24,7 @@ def main():
 
     if file == None:
         print("Error: No file specified and no valid KiCad Project found for automatic selection.")
-        sch_files = glob.glob("*.kicad_sch")
+        sch_files = glob.glob("**/*.kicad_sch", recursive=True)
         
         if sch_files:
             print("List of valid KiCad schematic files in current directory:")

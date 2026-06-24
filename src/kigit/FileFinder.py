@@ -2,7 +2,7 @@ import os
 import glob
 
 def findfile():
-    pro_files = glob.glob("*.kicad_pro")
+    pro_files = glob.glob("**/*.kicad_pro", recursive=True)
     
     if not pro_files:
         return None
