@@ -72,13 +72,15 @@ def create_title_block(title_block_tokens):
     - the company
     - the date
     - the revision
+    - the comments
     """
     title = read_title_block_title(title_block_tokens)
     company = read_title_block_company(title_block_tokens)
     date = read_title_block_date(title_block_tokens)
     revision = read_title_block_revision(title_block_tokens)
+    comments = read_title_block_comments(title_block_tokens)
 
-    return classes.TitleBlock(title, company, date, revision)
+    return classes.TitleBlock(title, company, date, revision, comments)
 
 def read_title_block_title(title_block_tokens):
     """
@@ -99,7 +101,7 @@ def read_title_block_title(title_block_tokens):
 
         index += 1
 
-    raise ValueError("Title block is missing a valid title.")
+    return None  # Title is optional, return None if not found
 
 
 def read_title_block_company(title_block_tokens):
@@ -121,7 +123,7 @@ def read_title_block_company(title_block_tokens):
 
         index += 1
 
-    raise ValueError("Title block is missing a valid company.")
+    return None  # Company is optional, return None if not found
 
 
 def read_title_block_date(title_block_tokens):
@@ -143,7 +145,7 @@ def read_title_block_date(title_block_tokens):
 
         index += 1
 
-    raise ValueError("Title block is missing a valid date.")
+    return None  # Date is optional, return None if not found
 
 
 def read_title_block_revision(title_block_tokens):
@@ -165,4 +167,26 @@ def read_title_block_revision(title_block_tokens):
 
         index += 1
 
-    raise ValueError("Title block is missing a valid revision.")
+    return None  # Revision is optional, return None if not found
+
+def read_title_block_comments(title_block_tokens):
+    """
+    Find and return the comments of a title block.
+
+    KiCad title blocks usually store comments like:
+    ( comment 1 "..." )
+    """
+    comments = []
+    index = 0
+
+    while index < len(title_block_tokens) - 4:
+        if (
+            title_block_tokens[index] == "("
+            and title_block_tokens[index + 1] == "comment"
+            and title_block_tokens[index + 4] == ")"
+        ):
+            comments.append((title_block_tokens[index + 2], title_block_tokens[index + 3]))
+
+        index += 1
+
+    return comments

@@ -30,8 +30,10 @@ class Wire:
         self.end = end
 
 class TitleBlock:
-    def __init__(self, title: str, company: str, date: str, revision: str):
+    def __init__(self, title: str, company: str, date: str, revision: str, comments: list = None):
         self.title = title
         self.company = company
         self.date = date
         self.revision = revision
+        self.comments = comments if comments is not None else []
+
