@@ -37,13 +37,15 @@ def main(commit_before, commit_after, schema_name, display_settings: SchemaDispl
             format_title(compare_title(commit1["Title"], commit2["Title"]), display_settings.title)
         ]
 
-        # Filter out empty messages
-        valid_messages = [msg for msg in messages if msg]
+        # Filter out empty messages and strings that only contain whitespaces
+        valid_messages = [msg for msg in messages if msg and msg.strip()]
         
-        if valid_messages:
-            valid_messages.insert(0, f"#### File: {schema_name} ####")
+        if not valid_messages:
+            return ""
 
-        return "\n".join(valid_messages)
+        valid_messages.insert(0, f"#### File: {schema_name}")
+
+        return "\n".join(valid_messages) + "\n"
 
     except Exception as exc:
         print(f"Error: {exc}")
@@ -90,7 +92,8 @@ def format_wires(changes: dict, display_setting: bool) -> str:
         return ""
 
     if display_setting is False:
-        return f"Wire Changes ({len(lines)})"
+        total_changes = changes.get("added", 0) + changes.get("removed", 0) + changes.get("moved", 0)
+        return f"Wire Changes ({total_changes})"
         
     return "Wire Changes:\n\t" + "\n\t".join(lines)
 
@@ -240,7 +243,20 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
     
     if lines and display_summary is not None:
         if display_summary is False:
-            result_parts.append(f"Symbol Changes ({len(lines)})")
+            total_changes = (
+                changes.get("added_count", 0) + 
+                changes.get("removed_count", 0) + 
+                changes.get("value_changes", 0) + 
+                changes.get("position_changes", 0) + 
+                changes.get("reference_changes", 0) + 
+                changes.get("rotation_changes", 0) + 
+                changes.get("footprint_changes", 0) + 
+                changes.get("description_changes", 0) + 
+                changes.get("in_bom_changes", 0) + 
+                changes.get("on_board_changes", 0) + 
+                changes.get("dnp_changes", 0)
+            )
+            result_parts.append(f"Symbol Changes ({total_changes})")
         else:
             result_parts.append("Symbol Changes:\n\t" + "\n\t".join(lines))
 

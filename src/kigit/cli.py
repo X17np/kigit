@@ -2,6 +2,7 @@ import argparse
 import sys
 
 from kigit.Schema_Parser import Compare_Schema as cs
+from kigit.Schema_Parser.Classes import SchemaDisplaySetting
 from kigit.FileFinder import findfile
 from kigit.erc import extract_erc
 
@@ -19,7 +20,14 @@ def main():
         file = findfile()
 
     if file is not None:
-        print(cs.main(args.c1, args.c2, file))
+
+        # None wird nicht angezeigt
+        # True wird detailreich angezeigt
+        # False wird collapsed angezeigt
+        # Schema ist noch nicht implimentiert deswegen macht es gerade nix
+        flags = SchemaDisplaySetting(wire=True,symbol=False,symbol_details=True,title=False,schema=True)
+
+        print(cs.main(args.c1, args.c2, file, flags), end='')
         if args.e:
             print(extract_erc(file.replace(".kicad_sch", "")))
 
