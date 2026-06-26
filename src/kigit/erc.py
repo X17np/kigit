@@ -5,7 +5,7 @@ def extract_erc(file: str) -> dict:
 
     assert type(file) == str, "input for function extract_erc must be a string"
 
-    schema = file + ".kicad-sch"
+    schema = file + ".kicad_sch"
     report = file + "-erc.rpt"
 
     cmd = [
