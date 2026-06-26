@@ -2,7 +2,7 @@ from . import Get_Schematic as gc
 from . import Symbol_Parser as sp
 from . import Wire_Parser as wp
 from . import Title_Parser as tp
-from .Classes import Wire, Symbol
+from .Classes import Wire, Symbol, SchemaDisplaySetting
 
 from typing import List
 import sys
@@ -16,7 +16,7 @@ def get_info_from_schema(commit_hash, schema_name):
 
 
 
-def main(commit_before, commit_after, schema_name):
+def main(commit_before, commit_after, schema_name, display_settings: SchemaDisplaySetting):
     try:
         # Validate and resolve optional commit hashes
         if commit_before is None and commit_after is not None:
@@ -29,14 +29,21 @@ def main(commit_before, commit_after, schema_name):
         commit1 = get_info_from_schema(commit_before, schema_name)
         commit2 = get_info_from_schema(commit_after, schema_name)
 
+        # TODO: Implement future schema flag logic here (display_settings.schema)
+
         messages = [
-            format_wires(compare_wires(commit1["Wires"], commit2["Wires"])),
-            format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"])),
-            format_title(compare_title(commit1["Title"], commit2["Title"]))
+            format_wires(compare_wires(commit1["Wires"], commit2["Wires"]), display_settings.wire),
+            format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"]), display_settings.symbol, display_settings.symbol_details),
+            format_title(compare_title(commit1["Title"], commit2["Title"]), display_settings.title)
         ]
 
-        # Filter out empty messages and join them with a single newline
-        return "\n".join([msg for msg in messages if msg])
+        # Filter out empty messages
+        valid_messages = [msg for msg in messages if msg]
+        
+        if valid_messages:
+            valid_messages.insert(0, f"#### File: {schema_name} ####")
+
+        return "\n".join(valid_messages)
 
     except Exception as exc:
         print(f"Error: {exc}")
@@ -66,7 +73,10 @@ def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:
         "moved": moved_count
     }
 
-def format_wires(changes: dict) -> str:
+def format_wires(changes: dict, display_setting: bool) -> str:
+    if display_setting is None:
+        return ""
+
     lines = []
     
     if changes.get("added"):
@@ -78,6 +88,9 @@ def format_wires(changes: dict) -> str:
 
     if not lines:
         return ""
+
+    if display_setting is False:
+        return f"Wire Changes ({len(lines)})"
         
     return "Wire Changes:\n\t" + "\n\t".join(lines)
 
@@ -165,7 +178,7 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         "modified": modified_symbols
     }
 
-def format_symbols(changes: dict) -> str:
+def format_symbols(changes: dict, display_summary: bool, display_details: bool) -> str:
     lines: List[str] = []
 
     if changes.get("added_count"):
@@ -191,10 +204,6 @@ def format_symbols(changes: dict) -> str:
     if changes.get("dnp_changes"):
         lines.append(f"{changes['dnp_changes']} Symbol dnp status changed")
 
-    if not lines:
-        return ""
-
-    result = "Symbol Changes:\n\t" + "\n\t".join(lines)
     detail_lines: List[str] = []
 
     for s in changes.get("removed", []):
@@ -227,10 +236,21 @@ def format_symbols(changes: dict) -> str:
         if mod.get("dnp_changed"):
             detail_lines.append(f"{prefix}'s dnp status was changed to {new.dnp}")
 
-    if detail_lines:
-        result += "\nSymbol Details:\n\t" + "\n\t".join(detail_lines)
+    result_parts = []
+    
+    if lines and display_summary is not None:
+        if display_summary is False:
+            result_parts.append(f"Symbol Changes ({len(lines)})")
+        else:
+            result_parts.append("Symbol Changes:\n\t" + "\n\t".join(lines))
 
-    return result
+    if detail_lines and display_details is not None:
+        if display_details is False:
+            result_parts.append(f"Symbol Details ({len(detail_lines)})")
+        else:
+            result_parts.append("Symbol Details:\n\t" + "\n\t".join(detail_lines))
+
+    return "\n".join(result_parts)
 
 
 def compare_title(old_tb, new_tb) -> dict:
@@ -251,8 +271,8 @@ def compare_title(old_tb, new_tb) -> dict:
         
     return changes
 
-def format_title(changes: dict) -> str:
-    if not changes:
+def format_title(changes: dict, display_setting: bool) -> str:
+    if display_setting is None or not changes:
         return ""
 
     detail_lines = []
@@ -293,5 +313,11 @@ def format_title(changes: dict) -> str:
                     detail_lines.append(f"{label} was added: {new_val}")
                 else:
                     detail_lines.append(f"{label} was changed to {new_val}")
+
+    if not detail_lines:
+        return ""
+
+    if display_setting is False:
+        return f"Titleblock Changes ({len(detail_lines)})"
 
     return "Titleblock Changes:\n\t" + "\n\t".join(detail_lines)
