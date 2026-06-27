@@ -21,7 +21,7 @@ def extract_erc(file: str) -> str:
 
 
         if result.returncode == 0:
-            return "No ERC messages\n"
+            return "ERC: completed successfully. No errors or warnings found.\n"
 
         else:
             with open(report, "r") as file:
