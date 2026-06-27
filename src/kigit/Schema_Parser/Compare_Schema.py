@@ -4,8 +4,9 @@ from . import Wire_Parser as wp
 from . import Title_Parser as tp
 from .Classes import Wire, Symbol, SchemaDisplaySetting
 
+from kigit.error_handling import *
+
 from typing import List
-import sys
 
 def get_info_from_schema(commit_hash, schema_name):
     schema = gc.get_schema_from_commit(commit_hash, schema_name)
@@ -48,8 +49,7 @@ def main(commit_before, commit_after, schema_name, display_settings: SchemaDispl
         return "\n".join(valid_messages) + "\n"
 
     except Exception as exc:
-        print(f"Error: {exc}")
-        sys.exit(1)
+        print_error(f"{exc}")
 
 
 def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:

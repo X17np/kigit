@@ -26,7 +26,7 @@ def main():
 
         print(cs.main(args.c1, args.c2, file, flags), end='')
         if args.e:
-            print(extract_erc(file.replace(".kicad_sch", "")))
+            print(extract_erc(file.replace(".kicad_sch", "")), end='')
 
 if __name__ == "__main__":
     sys.exit(main())
