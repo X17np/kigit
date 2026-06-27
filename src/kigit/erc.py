@@ -21,7 +21,7 @@ def extract_erc(file: str) -> str:
 
 
         if result.returncode == 0:
-            return "No ERC messages"
+            return "No ERC messages\n"
 
         else:
             with open(report, "r") as file:
@@ -30,10 +30,10 @@ def extract_erc(file: str) -> str:
                     match = re.search(r'ERC messages:\s*(\d+)\s+Errors\s+(\d+)\s+Warnings\s+(\d+)', line)
                     if match:
                         result = (f"ERC:\n"
-                                  f"    Total Messages: {int(match.group(1))}\n"
-                                  f"    Errors: {int(match.group(2))}\n"
-                                  f"    Warnings: {int(match.group(3))}\n"
-                                  f"Report file created: {report}")
+                                  f"\tTotal Messages: {int(match.group(1))}\n"
+                                  f"\tErrors: {int(match.group(2))}\n"
+                                  f"\tWarnings: {int(match.group(3))}\n"
+                                  f"Report file created: {report}\n")
                         return result
                 return ""
 
