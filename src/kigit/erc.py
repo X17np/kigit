@@ -2,7 +2,7 @@ import subprocess
 import re
 from kigit.error_handling import *
 
-def extract_erc(file: str) -> dict:
+def extract_erc(file: str) -> str:
     try:
         assert type(file) == str, "input for function extract_erc must be a string"
 
@@ -21,11 +21,7 @@ def extract_erc(file: str) -> dict:
 
 
         if result.returncode == 0:
-            return {
-                "total_messages": 0,
-                "error_count": 0,
-                "warning_count": 0
-            }
+            return "No ERC messages"
 
         else:
             with open(report, "r") as file:
@@ -33,15 +29,15 @@ def extract_erc(file: str) -> dict:
                     line = line.strip()
                     match = re.search(r'ERC messages:\s*(\d+)\s+Errors\s+(\d+)\s+Warnings\s+(\d+)', line)
                     if match:
-                        return {
-                            "total_messages": int(match.group(1)),
-                            "error_count": int(match.group(2)),
-                            "warning_count": int(match.group(3))
-                        }
-                return {}
-    
+                        result = (f"ERC:\n"
+                                  f"    Total Messages: {int(match.group(1))}\n"
+                                  f"    Errors: {int(match.group(2))}\n"
+                                  f"    Warnings: {int(match.group(3))}\n"
+                                  f"Report file created: {report}")
+                        return result
+                return ""
+
     except FileNotFoundError:
         print_error("kicad-cli execution failed. Please verify that it is available in your system PATH.")
         return ""
 
-    
