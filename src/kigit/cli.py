@@ -13,7 +13,7 @@ def main():
     parser.add_argument("c2", type=str, help="Optional. Identifier of the second commit.", default=None, nargs="?")
     parser.add_argument("--file", type=str, help="Optional, will choose file in working directory if not specified. Name of the file to compare without extension. (example.kicad_sch -> example)")
     parser.add_argument("-e", action="store_true", help="Optional. Uses KiCad CLI to perform an ERC on the local file. Report saved to <filename>-erc.rpt")
-    parser.add_argument("--details", type=str, default="WyDtS", help="Optional. Select what details to show. Options are wires (w), symbols (y), symbol details (d), titles (t) and schemas (s).\nEach has three options: Uppercase (Full detail), Lowercase (collapsed detail) and missing (no detail). Default is WyDtS. Order doesn't matter.")
+    parser.add_argument("--details", type=str, default="WyDtS", help="Optional. Select what details to show. Options are wires (w), symbols (y), symbol details (d), titles (t) and schemas (s). Each has three options: Uppercase (Full detail), Lowercase (Collapsed detail) and missing (No detail). Default is WyDtS. Order doesn't matter.")
     args = parser.parse_args()
 
     file = args.file
