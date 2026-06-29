@@ -42,31 +42,31 @@ Once installed, you can use the CLI from your terminal. File names and commits a
 ### 1. Compare Current Working Directory Against HEAD
 If you run the command without any arguments, it will automatically find the schematic in your current directory and compare its uncommitted state against the `HEAD` commit.
 ```bash
-kigit
+kigit2
 ```
 
 ### 2. Compare Current Working Directory Against a Specific Commit
 To compare the current uncommitted state against a specific historical commit, provide the commit hash as the first positional argument.
 ```bash
-kigit 1a2b3c4
+kigit2 1a2b3c4
 ```
 
 ### 3. Compare Two Specific Commits
 To compare how a schematic changed between two historical commits, provide both commit hashes as positional arguments.
 ```bash
-kigit 1a2b3c4 5d6e7f8
+kigit2 1a2b3c4 5d6e7f8
 ```
 
 ### 4. Run an ERC Check
 You can trigger an Electrical Rules Check on the local file by passing the `-e` flag. The report will be saved to `<filename>-erc.rpt`.
 ```bash
-kigit -e
+kigit2 -e
 ```
 
 ### 5. Customize the Output Details
 You can dictate exactly what details print to the console using the `--details` flag. Uppercase letters mean full detail, lowercase means collapsed/summarized detail, and missing letters mean the detail is omitted entirely. 
 ```bash
-kigit --details wydts
+kigit2 --details wydts
 ```
 
 ## Command Line Arguments

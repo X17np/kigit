@@ -6,7 +6,7 @@
 
 ### To test in the same folder:
 uv sync 
-uv run kigit <arguments>
+uv run kigit2 <arguments>
 
 
 #### For testing the programm globally (in all possible Repos):
@@ -20,7 +20,7 @@ When this warning happens on windows:
 
 After following the above steps you can use the command on your whole system:
 
-kigit <arguments>
+kigit2 <arguments>
 
 #### Run the pytests:
 uv run pytest
