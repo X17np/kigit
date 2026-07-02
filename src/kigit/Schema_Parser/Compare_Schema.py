@@ -23,8 +23,9 @@ def main(commit_before, commit_after, schema_name, display_settings: SchemaDispl
         if commit_before is None and commit_after is not None:
             raise ValueError("Commit before cannot be None if commit after is provided.")
 
+        # Default to HEAD vs Working Directory if no commits are specified
         if commit_before is None:
-            commit_before = "origin/main"
+            commit_before = "HEAD"
             commit_after = None
 
         commit1 = get_info_from_schema(commit_before, schema_name)
