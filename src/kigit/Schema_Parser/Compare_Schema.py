@@ -8,6 +8,11 @@ from kigit.error_handling import *
 
 from typing import List
 
+from rich.console import Console
+from rich.table import Table
+from rich.box import SQUARE
+from rich.markup import escape
+
 def get_info_from_schema(commit_hash, schema_name):
     schema, label = gc.get_schema_from_commit(commit_hash, schema_name)
     symbols = sp.parse_kicad_schematic_for_symbols(schema)
@@ -33,24 +38,35 @@ def main(commit_before, commit_after, schema_name, display_settings: SchemaDispl
 
         # TODO: Implement future schema flag logic here (display_settings.schema)
 
+        # 1. Print the single-line header table first
+        from rich.box import SQUARE
+        console = Console()
+        header_table = Table(box=SQUARE, border_style="cyan", show_header=False)
+        header_table.add_column("Summary")
+        
+        # Combine everything into a single line within one cell
+        label1_safe = escape(commit1['Label'])
+        label2_safe = escape(commit2['Label'])
+        
+        full_header_text = f"[white]{schema_name}[/white]   [grey50]{label1_safe} (old) -> {label2_safe} (new)[/grey50]"
+        header_table.add_row(full_header_text)
+        console.print(header_table)
+
+        # 2. Print the symbols table right after the info table
+        format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"]), display_settings.symbol, display_settings.symbol_details)
+
+        # 3. Process the remaining regular output modules
         messages = [
             format_wires(compare_wires(commit1["Wires"], commit2["Wires"]), display_settings.wire),
-            format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"]), display_settings.symbol, display_settings.symbol_details),
             format_title(compare_title(commit1["Title"], commit2["Title"]), display_settings.title)
         ]
 
         # Filter out empty messages and strings that only contain whitespaces
         valid_messages = [msg for msg in messages if msg and msg.strip()]
         
-        # Print the comparison summary before returning
-        # Temporarily even though nothing is printed MOVE WHEN REPLACING OUTPUT
-        print(f"#### {commit1['Label']} vs {commit2['Label']}\n", end="")
-
-
         if not valid_messages:
             return ""
 
-        
         valid_messages.insert(0, f"#### File: {schema_name}")
 
         return "\n".join(valid_messages) + "\n"
@@ -189,91 +205,134 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
     }
 
 def format_symbols(changes: dict, display_summary: bool, display_details: bool) -> str:
-    lines: List[str] = []
+    console = Console()
 
-    if changes.get("added_count"):
-        lines.append(f"{changes['added_count']} Symbol added")
-    if changes.get("removed_count"):
-        lines.append(f"{changes['removed_count']} Symbol removed")
-    if changes.get("value_changes"):
-        lines.append(f"{changes['value_changes']} Symbol value changed")
-    if changes.get("position_changes"):
-        lines.append(f"{changes['position_changes']} Symbol position changed")
-    if changes.get("reference_changes"):
-        lines.append(f"{changes['reference_changes']} Symbol reference changed")
-    if changes.get("rotation_changes"):
-        lines.append(f"{changes['rotation_changes']} Symbol rotation changed")
-    if changes.get("footprint_changes"):
-        lines.append(f"{changes['footprint_changes']} Symbol footprint changed")
-    if changes.get("description_changes"):
-        lines.append(f"{changes['description_changes']} Symbol description changed")
-    if changes.get("in_bom_changes"):
-        lines.append(f"{changes['in_bom_changes']} Symbol in_bom status changed")
-    if changes.get("on_board_changes"):
-        lines.append(f"{changes['on_board_changes']} Symbol on_board status changed")
-    if changes.get("dnp_changes"):
-        lines.append(f"{changes['dnp_changes']} Symbol dnp status changed")
+    # Calculate metrics for the header
+    added_count = changes.get("added_count", 0)
+    removed_count = changes.get("removed_count", 0)
+    modified_count = len(changes.get("modified", []))
+    
+    val_changes = changes.get("value_changes", 0)
+    pos_changes = changes.get("position_changes", 0)
+    ref_changes = changes.get("reference_changes", 0)
+    rot_changes = changes.get("rotation_changes", 0)
+    fp_changes = changes.get("footprint_changes", 0)
+    desc_changes = changes.get("description_changes", 0)
+    
+    attr_changes = (
+        changes.get("in_bom_changes", 0) + 
+        changes.get("on_board_changes", 0) + 
+        changes.get("dnp_changes", 0)
+    )
+    
+    total_changes = added_count + removed_count + modified_count
 
-    detail_lines: List[str] = []
+    # Print summary header
+    if total_changes > 0:
+        header_str = (
+            f"[bold][white]SYMBOLS[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
+            f"[green]+{added_count}[/green] "
+            f"[red]-{removed_count}[/red] "
+            f"[gold3]~{modified_count}[/gold3][grey50], [/grey50]"
+            f"[gold3]{val_changes} value, "
+            f"{pos_changes} moved, "
+            f"{ref_changes} ref, "
+            f"{rot_changes} rotated, "
+            f"{fp_changes} footprint, "
+            f"{desc_changes} desc, "
+            f"{attr_changes} status[/gold3][grey50])[/grey50]"
+        )
+        console.print(header_str)
 
+    if not display_details or total_changes == 0:
+        return ""
+
+    # Build the Rich Table with gray borders
+    table = Table(box=SQUARE, border_style="grey50")
+    table.add_column("[grey50]#[/grey50]", width=3, justify="center")
+    table.add_column("[grey50]Ref[/grey50]")
+    table.add_column("[grey50]Value[/grey50]")
+    table.add_column("[grey50]Change[/grey50]")
+    table.add_column("[grey50]old[/grey50]")
+    table.add_column("[grey50]new[/grey50]")
+
+    # 1. Removed Symbols
     for s in changes.get("removed", []):
-        detail_lines.append(f"{s.value} ({s.reference}) was removed")
+        table.add_row(
+            "[red]-[/red]", 
+            f"[red]{s.reference}[/red]", 
+            f"{s.value}", 
+            "removed",
+            "[red]old[/red]", 
+            "-"
+        )
 
+    # 2. Added Symbols
     for s in changes.get("added", []):
-        detail_lines.append(f"{s.value} ({s.reference}) was added")
+        table.add_row(
+            "[green]+[/green]", 
+            f"[green]{s.reference}[/green]", 
+            f"{s.value}", 
+            "added",
+            "-", 
+            "[green]new[/green]"
+        )
 
+    # 3. Modified Symbols
     for mod in changes.get("modified", []):
         old = mod["old"]
         new = mod["new"]
-        prefix = f"{old.value} ({old.reference})"
-
-        if mod.get("pos_changed"):
-            detail_lines.append(f"{prefix}'s position was changed")
+        
+        # Collect individual changes for this component
+        mod_list = []
+        
         if mod.get("val_changed"):
-            detail_lines.append(f"{prefix}'s value was changed to {new.value}")
+            mod_list.append(("value", str(old.value), str(new.value)))
         if mod.get("ref_changed"):
-            detail_lines.append(f"{prefix}'s reference was changed to {new.reference}")
+            mod_list.append(("reference", str(old.reference), str(new.reference)))
+        if mod.get("pos_changed"):
+            mod_list.append(("position", str(old.position), str(new.position)))
         if mod.get("rot_changed"):
-            detail_lines.append(f"{prefix}'s rotation was changed to {new.rotation}")
+            mod_list.append(("rotation", str(old.rotation), str(new.rotation)))
         if mod.get("fp_changed"):
-            detail_lines.append(f"{prefix}'s footprint was changed to {new.footprint}")
+            mod_list.append(("footprint", str(old.footprint), str(new.footprint)))
         if mod.get("desc_changed"):
-            detail_lines.append(f"{prefix}'s description was changed to {new.description}")
-        if mod.get("in_bom_changed"):
-            detail_lines.append(f"{prefix}'s in_bom status was changed to {new.in_bom}")
-        if mod.get("on_board_changed"):
-            detail_lines.append(f"{prefix}'s on_board status was changed to {new.on_board}")
+            mod_list.append(("description", str(old.description), str(new.description)))
         if mod.get("dnp_changed"):
-            detail_lines.append(f"{prefix}'s dnp status was changed to {new.dnp}")
+            mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
+        if mod.get("in_bom_changed"):
+            mod_list.append(("in_bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
+        if mod.get("on_board_changed"):
+            mod_list.append(("on_board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
 
-    result_parts = []
-    
-    if lines and display_summary is not None:
-        if display_summary is False:
-            total_changes = (
-                changes.get("added_count", 0) + 
-                changes.get("removed_count", 0) + 
-                changes.get("value_changes", 0) + 
-                changes.get("position_changes", 0) + 
-                changes.get("reference_changes", 0) + 
-                changes.get("rotation_changes", 0) + 
-                changes.get("footprint_changes", 0) + 
-                changes.get("description_changes", 0) + 
-                changes.get("in_bom_changes", 0) + 
-                changes.get("on_board_changes", 0) + 
-                changes.get("dnp_changes", 0)
+        # Add rows for each changed attribute
+        for i, (ctype, old_val, new_val) in enumerate(mod_list):
+            # Only display general info on the first row of a component's changes
+            if i == 0:
+                symbol_mark = "[gold3]~[/gold3]"
+                ref_str = f"[gold3]{old.reference}[/gold3]"
+                val_str = f"{old.value}"
+            else:
+                symbol_mark = ""
+                ref_str = ""
+                val_str = ""
+                
+            # Formatting Old State (white/default) and New State (brown/gold3)
+            # Ensure empty attributes are explicitly marked with "-"
+            final_old_val = old_val if old_val.strip() else "-"
+            final_new_val = new_val if new_val.strip() else "-"
+            
+            table.add_row(
+                symbol_mark, 
+                ref_str, 
+                val_str, 
+                ctype, 
+                final_old_val, 
+                f"[gold3]{final_new_val}[/gold3]"
             )
-            result_parts.append(f"Symbol Changes ({total_changes})")
-        else:
-            result_parts.append("Symbol Changes:\n\t" + "\n\t".join(lines))
 
-    if detail_lines and display_details is not None:
-        if display_details is False:
-            result_parts.append(f"Symbol Details ({len(detail_lines)})")
-        else:
-            result_parts.append("Symbol Details:\n\t" + "\n\t".join(detail_lines))
-
-    return "\n".join(result_parts)
+    console.print(table)
+    return ""
 
 
 def compare_title(old_tb, new_tb) -> dict:

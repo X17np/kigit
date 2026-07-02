@@ -7,7 +7,6 @@ def get_schema_from_commit(commit_hash: str | None, schema_path: str) -> tuple[s
     Reads a .kicad_sch file either from a Git commit or working directory.
     Returns a tuple of (file_content, resolved_commit_label).
     """
-    #print("Debug: Schema path: ", schema_path, " Commit hash ", commit_hash)
     try:
         repo = Repo(os.getcwd(), search_parent_directories=True)
     except (InvalidGitRepositoryError, NoSuchPathError):
@@ -21,7 +20,7 @@ def get_schema_from_commit(commit_hash: str | None, schema_path: str) -> tuple[s
     git_relative_path = os.path.relpath(abs_schema_path, repo_root).replace(os.sep, "/")
 
     # =========================
-    # CASE 1: Working Directory (uncommitted)
+    # CASE 1: Working Directory (uncommitted / new target)
     # =========================
     if commit_hash is None:
         if not os.path.exists(abs_schema_path):
@@ -30,27 +29,39 @@ def get_schema_from_commit(commit_hash: str | None, schema_path: str) -> tuple[s
             )
 
         with open(abs_schema_path, "r", encoding="utf-8") as f:
-            #print("Debug: Completed Get Schematic working dir")
             return f.read(), "Working Dir"
 
     # =========================
-    # CASE 2: Git History (commit)
+    # CASE 2: Git History (commit / old target)
     # =========================
     try:
         commit = repo.commit(commit_hash)
     except Exception as exc:
         raise ValueError(f"Invalid commit reference: {commit_hash}") from exc
 
-    # Resolve human-readable label (e.g., HEAD -> branch_name or short hash)
+    # Resolve human-readable label based on specific git references
     if commit_hash.upper() == "HEAD":
         try:
-            label = f"HEAD ({repo.active_branch.name})"
+            label = f"HEAD [{repo.active_branch.name}]"
         except TypeError:
-            label = f"HEAD ({commit.hexsha[:7]})"
-    elif commit_hash in repo.heads:
-        label = f"{commit_hash} ({commit.hexsha[:7]})"
+            label = f"HEAD [{commit.hexsha[:7]}]"
     else:
-        label = commit.hexsha[:7]
+        # Check if the exact input matches a local branch name
+        if commit_hash in [b.name for b in repo.branches]:
+            label = f"[{commit_hash}]"
+        else:
+            # Check if the input corresponds to a specific tag name
+            matched_tag = None
+            for tag in repo.tags:
+                if tag.name == commit_hash:
+                    matched_tag = tag.name
+                    break
+            
+            if matched_tag:
+                label = matched_tag
+            else:
+                # Fallback to the short 7-character commit hash
+                label = commit.hexsha[:7]
 
     try:
         # Access the blob directly via its relative path in the git tree
@@ -60,5 +71,4 @@ def get_schema_from_commit(commit_hash: str | None, schema_path: str) -> tuple[s
             f"File '{git_relative_path}' not found in commit '{commit_hash}'"
         )
     
-    #print("Debug: Completed Get Schematic git history")
     return blob.data_stream.read().decode("utf-8"), label
