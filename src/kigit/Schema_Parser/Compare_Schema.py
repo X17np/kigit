@@ -9,11 +9,11 @@ from kigit.error_handling import *
 from typing import List
 
 def get_info_from_schema(commit_hash, schema_name):
-    schema = gc.get_schema_from_commit(commit_hash, schema_name)
+    schema, label = gc.get_schema_from_commit(commit_hash, schema_name)
     symbols = sp.parse_kicad_schematic_for_symbols(schema)
     wires = wp.parse_kicad_schematic_for_wires(schema)
     title = tp.parse_kicad_schematic_for_title_block(schema)
-    return {"Wires":wires,"Symbols":symbols, "Title": title}
+    return {"Wires": wires, "Symbols": symbols, "Title": title, "Label": label}
 
 
 
@@ -42,9 +42,15 @@ def main(commit_before, commit_after, schema_name, display_settings: SchemaDispl
         # Filter out empty messages and strings that only contain whitespaces
         valid_messages = [msg for msg in messages if msg and msg.strip()]
         
+        # Print the comparison summary before returning
+        # Temporarily even though nothing is printed MOVE WHEN REPLACING OUTPUT
+        print(f"#### {commit1['Label']} vs {commit2['Label']}\n", end="")
+
+
         if not valid_messages:
             return ""
 
+        
         valid_messages.insert(0, f"#### File: {schema_name}")
 
         return "\n".join(valid_messages) + "\n"
