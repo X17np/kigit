@@ -9,7 +9,7 @@ def parse_detail_flags(flags_str: str) -> SchemaDisplaySetting:
     """
     # Safety fallback in case flags_str is somehow None or empty
     if not flags_str:
-        flags_str = "WyDtS"
+        flags_str = "WTY" #"WyDtS"
 
     # Helper function to check for upper/lower case presence
     def get_state(char: str):
@@ -20,9 +20,16 @@ def parse_detail_flags(flags_str: str) -> SchemaDisplaySetting:
         return None
 
     return SchemaDisplaySetting(
-        wire=get_state("W"),
-        symbol=get_state("Y"),
-        symbol_details=get_state("D"),
-        title=get_state("T"),
-        schema=get_state("S")
+        wire=True,
+        title=True,
+        symbol=True,
+        value= None,
+        reference= None,
+        positon= None,
+        rotation= None,
+        footprint= None,
+        description= None,
+        dnp= None,
+        in_bom= None,
+        on_board= None
     )
