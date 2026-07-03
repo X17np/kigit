@@ -229,18 +229,23 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
 
     # Print summary header
     if total_changes > 0:
+        metrics = []
+        if val_changes > 0: metrics.append(f"{val_changes} val")
+        if pos_changes > 0: metrics.append(f"{pos_changes} pos")
+        if ref_changes > 0: metrics.append(f"{ref_changes} ref")
+        if rot_changes > 0: metrics.append(f"{rot_changes} rot")
+        if fp_changes > 0: metrics.append(f"{fp_changes} footp")
+        if desc_changes > 0: metrics.append(f"{desc_changes} desc")
+        if attr_changes > 0: metrics.append(f"{attr_changes} status")
+        
+        metrics_str = f"[grey50], [/grey50][gold3]{', '.join(metrics)}[/gold3]" if metrics else ""
+        
         header_str = (
             f"[bold][white]SYMBOLS[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
             f"[green]+{added_count}[/green] "
             f"[red]-{removed_count}[/red] "
-            f"[gold3]~{modified_count}[/gold3][grey50], [/grey50]"
-            f"[gold3]{val_changes} value, "
-            f"{pos_changes} moved, "
-            f"{ref_changes} ref, "
-            f"{rot_changes} rotated, "
-            f"{fp_changes} footprint, "
-            f"{desc_changes} desc, "
-            f"{attr_changes} status[/gold3][grey50])[/grey50]"
+            f"[gold3]~{modified_count}[/gold3]"
+            f"{metrics_str}[grey50])[/grey50]"
         )
         console.print(header_str)
 
@@ -286,14 +291,16 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
         # Collect individual changes for this component
         mod_list = []
         
-        if mod.get("val_changed"):
-            mod_list.append(("value", str(old.value), str(new.value)))
         if mod.get("ref_changed"):
             mod_list.append(("reference", str(old.reference), str(new.reference)))
+        if mod.get("val_changed"):
+            mod_list.append(("value", str(old.value), str(new.value)))
         if mod.get("pos_changed"):
-            mod_list.append(("position", str(old.position), str(new.position)))
+            mod_list.append(("position", str(old.position).replace("(", "").replace(")", ""), str(new.position).replace("(", "").replace(")", "")))
         if mod.get("rot_changed"):
-            mod_list.append(("rotation", str(old.rotation), str(new.rotation)))
+            old_rot = str(old.rotation)
+            new_rot = str(new.rotation)
+            mod_list.append(("rotation", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
         if mod.get("fp_changed"):
             mod_list.append(("footprint", str(old.footprint), str(new.footprint)))
         if mod.get("desc_changed"):
@@ -301,17 +308,17 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
         if mod.get("dnp_changed"):
             mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
         if mod.get("in_bom_changed"):
-            mod_list.append(("in_bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
+            mod_list.append(("in bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
         if mod.get("on_board_changed"):
-            mod_list.append(("on_board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
+            mod_list.append(("on board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
 
         # Add rows for each changed attribute
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             # Only display general info on the first row of a component's changes
             if i == 0:
                 symbol_mark = "[gold3]~[/gold3]"
-                ref_str = f"[gold3]{old.reference}[/gold3]"
-                val_str = f"{old.value}"
+                ref_str = f"[italic][gold3]~{new.reference}[/gold3][/italic]" if mod.get("ref_changed") else f"[gold3]{old.reference}[/gold3]"
+                val_str = f"[italic][gold3]~{new.value}[/gold3][/italic]" if mod.get("val_changed") else f"{old.value}"
             else:
                 symbol_mark = ""
                 ref_str = ""
@@ -322,13 +329,43 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
             final_old_val = old_val if old_val.strip() else "-"
             final_new_val = new_val if new_val.strip() else "-"
             
+            # Apply specific colors for added/removed values in modified lines
+            if final_old_val == "-" and final_new_val != "-":
+                styled_old = final_old_val
+                styled_new = f"[green]{final_new_val}[/green]"
+            elif final_old_val != "-" and final_new_val == "-":
+                styled_old = f"[red]{final_old_val}[/red]"
+                styled_new = f"[white]{final_new_val}[/white]"
+            else:
+                # Compare string changes for specific properties
+                if ctype in ["value", "reference", "footprint", "description"]:
+                    diff_idx = 0
+                    min_len = min(len(final_old_val), len(final_new_val))
+                    while diff_idx < min_len and final_old_val[diff_idx] == final_new_val[diff_idx]:
+                        diff_idx += 1
+                    
+                    if diff_idx < len(final_new_val):
+                        # If there is new text, color it brown and keep old text completely white
+                        styled_new = f"{final_new_val[:diff_idx]}[gold3]{final_new_val[diff_idx:]}[/gold3]"
+                        styled_old = final_old_val
+                    else:
+                        # If there is no new text but missing old text, color the missing part red
+                        styled_new = final_new_val
+                        if diff_idx < len(final_old_val):
+                            styled_old = f"{final_old_val[:diff_idx]}[red]{final_old_val[diff_idx:]}[/red]"
+                        else:
+                            styled_old = final_old_val
+                else:
+                    styled_old = final_old_val
+                    styled_new = f"[gold3]{final_new_val}[/gold3]"
+            
             table.add_row(
                 symbol_mark, 
                 ref_str, 
                 val_str, 
                 ctype, 
-                final_old_val, 
-                f"[gold3]{final_new_val}[/gold3]"
+                styled_old, 
+                styled_new
             )
 
     console.print(table)
