@@ -14,7 +14,7 @@ from rich.box import SQUARE
 from rich.markup import escape
 
 # Zentrale Farbvariable für Modifikationen (Standard: "gold3" / Braun)
-COLOR_MODIFIED = "gold3"
+COLOR_MODIFIED = "yellow"
 
 def get_info_from_schema(commit_hash, schema_name):
     schema, label = gc.get_schema_from_commit(commit_hash, schema_name)
@@ -67,7 +67,7 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
         console.print(header_table)
 
         # 2. Print structural tables according to display settings and calculated changes
-        format_symbols(symbols_changes, display_settings.symbol)
+        format_symbols(symbols_changes, display_settings)  # Übergibt jetzt das komplette Objekt
         format_wires(wires_changes, display_settings.wire)
         format_title(title_changes, display_settings.title)
 
@@ -116,7 +116,7 @@ def format_wires(changes: dict, display_setting: bool) -> str:
 
     # Print summary header
     header_str = (
-        f"[bold][white]WIRES[/white][/bold][grey50] (Changed: [/grey50]"
+        f"[bold][white]WIRES[/white][/bold][grey50] ({added_count+removed_count+moved_count} Changed: [/grey50]"
         f"[green]+{added_count}[/green] "
         f"[red]-{removed_count}[/red] "
         f"[{COLOR_MODIFIED}]~{moved_count}[/{COLOR_MODIFIED}][grey50])[/grey50]"
@@ -138,6 +138,18 @@ def format_wires(changes: dict, display_setting: bool) -> str:
     def clean_coord(coord):
         return str(coord).replace("(", "").replace(")", "")
 
+    # Helper to highlight only the modified parts (X or Y) of a coordinate tuple
+    def format_coord_diff(old_c, new_c):
+        # Extract x and y components safely supporting properties or index access
+        old_x = old_c.x if hasattr(old_c, "x") else old_c[0]
+        old_y = old_c.y if hasattr(old_c, "y") else old_c[1]
+        new_x = new_c.x if hasattr(new_c, "x") else new_c[0]
+        new_y = new_c.y if hasattr(new_c, "y") else new_c[1]
+
+        x_str = f"[{COLOR_MODIFIED}]{new_x}[/{COLOR_MODIFIED}]" if old_x != new_x else str(new_x)
+        y_str = f"[{COLOR_MODIFIED}]{new_y}[/{COLOR_MODIFIED}]" if old_y != new_y else str(new_y)
+        return f"{x_str}, {y_str}"
+
     # 1. Removed Wires (Arrow stays white, old coordinates red)
     for w in changes.get("removed", []):
         st = clean_coord(w.start)
@@ -150,26 +162,19 @@ def format_wires(changes: dict, display_setting: bool) -> str:
         en = clean_coord(w.end)
         table.add_row("[green]+[/green]", str(w.uuid), "-", f"[green]{st}[/green] -> [green]{en}[/green]")
 
-    # 3. Moved Wires (Only 'new' styled if modified, old stays white, arrow stays white)
+    # 3. Moved Wires (Only changed coordinate components styled on 'new' side)
     for old_w, new_w in changes.get("moved", []):
         old_st = clean_coord(old_w.start)
         old_en = clean_coord(old_w.end)
-        new_st = clean_coord(new_w.start)
-        new_en = clean_coord(new_w.end)
-
-        start_changed = old_w.start != new_w.start
-        end_changed = old_w.end != new_w.end
-
-        # Apply specific styling only to modifications
-        st_style_new = f"[{COLOR_MODIFIED}]" if start_changed else ""
-        st_close_new = f"[/{COLOR_MODIFIED}]" if start_changed else ""
-        en_style_new = f"[{COLOR_MODIFIED}]" if end_changed else ""
-        en_close_new = f"[/{COLOR_MODIFIED}]" if end_changed else ""
+        
+        # Compare and highlight components dynamically
+        new_st = format_coord_diff(old_w.start, new_w.start)
+        new_en = format_coord_diff(old_w.end, new_w.end)
         
         arrow = " -> "
 
         old_str = f"{old_st}{arrow}{old_en}"
-        new_str = f"{st_style_new}{new_st}{st_close_new}{arrow}{en_style_new}{new_en}{en_close_new}"
+        new_str = f"{new_st}{arrow}{new_en}"
 
         table.add_row(f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", str(old_w.uuid), old_str, new_str)
 
@@ -258,13 +263,13 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         "modified": modified_symbols
     }
 
-def format_symbols(changes: dict, display_settings: bool) -> str:
+def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str:
     if display_settings is None:
         return ""
 
     console = Console()
 
-    # Calculate metrics for the header
+    # Calculate metrics for the header (Bleibt ungefiltert für den globalen Overview)
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     modified_count = len(changes.get("modified", []))
@@ -309,7 +314,7 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
     console.print(header_str)
 
     # Return early if detailed view is collapsed
-    if not display_settings:
+    if not display_settings.symbol:
         return ""
 
     # Build the Rich Table with gray borders
@@ -321,56 +326,66 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
-    # 1. Removed Symbols
-    for s in changes.get("removed", []):
-        table.add_row(
-            "[red]-[/red]", 
-            f"[red]{s.reference}[/red]", 
-            f"{s.value}", 
-            "removed",
-            "[red]old[/red]", 
-            "-"
-        )
+    has_rows = False
 
-    # 2. Added Symbols
-    for s in changes.get("added", []):
-        table.add_row(
-            "[green]+[/green]", 
-            f"[green]{s.reference}[/green]", 
-            f"{s.value}", 
-            "added",
-            "-", 
-            "[green]new[/green]"
-        )
+    # 1. Removed Symbols (Gefiltert über removed_sym)
+    if display_settings.removed_sym:
+        for s in changes.get("removed", []):
+            table.add_row(
+                "[red]-[/red]", 
+                f"[red]{s.reference}[/red]", 
+                f"{s.value}", 
+                "removed",
+                "[red]old[/red]", 
+                "-"
+            )
+            has_rows = True
 
-    # 3. Modified Symbols
+    # 2. Added Symbols (Gefiltert über added_sym)
+    if display_settings.added_sym:
+        for s in changes.get("added", []):
+            table.add_row(
+                "[green]+[/green]", 
+                f"[green]{s.reference}[/green]", 
+                f"{s.value}", 
+                "added",
+                "-", 
+                "[green]new[/green]"
+            )
+            has_rows = True
+
+    # 3. Modified Symbols (Gefiltert nach spezifischen Attributen)
     for mod in changes.get("modified", []):
         old = mod["old"]
         new = mod["new"]
         
-        # Collect individual changes for this component
+        # Collect individual changes for this component based on display settings
         mod_list = []
         
-        if mod.get("ref_changed"):
+        if mod.get("ref_changed") and display_settings.reference:
             mod_list.append(("reference", str(old.reference), str(new.reference)))
-        if mod.get("val_changed"):
+        if mod.get("val_changed") and display_settings.value:
             mod_list.append(("value", str(old.value), str(new.value)))
-        if mod.get("pos_changed"):
+        if mod.get("pos_changed") and display_settings.position:
             mod_list.append(("position", str(old.position).replace("(", "").replace(")", ""), str(new.position).replace("(", "").replace(")", "")))
-        if mod.get("rot_changed"):
+        if mod.get("rot_changed") and display_settings.rotation:
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
             mod_list.append(("rotation", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
-        if mod.get("fp_changed"):
+        if mod.get("fp_changed") and display_settings.footprint:
             mod_list.append(("footprint", str(old.footprint), str(new.footprint)))
-        if mod.get("desc_changed"):
+        if mod.get("desc_changed") and display_settings.description:
             mod_list.append(("description", str(old.description), str(new.description)))
-        if mod.get("dnp_changed"):
+        if mod.get("dnp_changed") and display_settings.dnp:
             mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
-        if mod.get("in_bom_changed"):
+        if mod.get("in_bom_changed") and display_settings.in_bom:
             mod_list.append(("in bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
-        if mod.get("on_board_changed"):
+        if mod.get("on_board_changed") and display_settings.on_board:
             mod_list.append(("on board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
+
+        # Wenn für dieses Bauteil alle Modifikationen ausgeblendet werden sollen, überspringen
+        if not mod_list:
+            continue
 
         # Add rows for each changed attribute
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
@@ -420,8 +435,11 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
                 styled_old, 
                 styled_new
             )
+            has_rows = True
 
-    console.print(table)
+    # Nur ausgeben, wenn nach der Filterung tatsächlich Einträge existieren
+    if has_rows:
+        console.print(table)
 
 
 def compare_title(old_tb, new_tb) -> dict:
@@ -559,7 +577,7 @@ def format_title(changes: dict, display_setting: bool) -> str:
                 
     if "comments" in normalized_changes:
         c_data = normalized_changes["comments"]
-        items.append(f"[grey50]comments:[/grey50] [green]+{c_data['added_count']}[/green] [red]-{c_data['removed_count']}[/red] [{COLOR_MODIFIED}]~{c_data['modified_count']}[/{COLOR_MODIFIED}] ")
+        items.append(f"[grey50]comments:[/grey50] [green]+{c_data['added_count']}[/green] [red]-{c_data['removed_count']}[/red] [{COLOR_MODIFIED}]~{c_data['modified_count']}[/{COLOR_MODIFIED}]")
 
     if not items:
         return ""
@@ -576,7 +594,7 @@ def format_title(changes: dict, display_setting: bool) -> str:
     # ----------------------------------------------------------------
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
-    table.add_column("[grey50]Attribute[/grey50]")
+    table.add_column("[grey50]properties[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 

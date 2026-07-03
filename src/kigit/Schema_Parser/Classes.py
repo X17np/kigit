@@ -49,25 +49,29 @@ class SchemaDisplaySetting:
         #filter symbols:
         value: bool,
         reference: bool,
-        positon: bool,
+        position: bool,
         rotation: bool,
         footprint: bool,
         description: bool,
         dnp: bool,
         in_bom: bool,
-        on_board: bool
+        on_board: bool,
+        added_sym:bool,
+        removed_sym:bool
         ):
         self.wire = wire
         self.symbol = symbol
         self.title = title
         self.value = value
         self.reference = reference
-        self.positon = positon
+        self.position = position
         self.rotation = rotation
         self.footprint = footprint
         self.description = description
         self.dnp = dnp
         self.in_bom = in_bom
         self.on_board = on_board
+        self.added_sym = added_sym
+        self.removed_sym = removed_sym
 
 
