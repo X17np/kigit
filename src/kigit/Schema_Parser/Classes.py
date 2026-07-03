@@ -44,14 +44,30 @@ class SchemaDisplaySetting:
     def __init__(
         self,
         wire: bool,
-        symbol: bool,
-        symbol_details: bool,
         title: bool,
-        schema: bool
+        symbol: bool,
+        #filter symbols:
+        value: bool,
+        reference: bool,
+        positon: bool,
+        rotation: bool,
+        footprint: bool,
+        description: bool,
+        dnp: bool,
+        in_bom: bool,
+        on_board: bool
         ):
         self.wire = wire
         self.symbol = symbol
-        self.symbol_details = symbol_details
         self.title = title
-        self.schema = schema
+        self.value = value
+        self.reference = reference
+        self.positon = positon
+        self.rotation = rotation
+        self.footprint = footprint
+        self.description = description
+        self.dnp = dnp
+        self.in_bom = in_bom
+        self.on_board = on_board
+
 

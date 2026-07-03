@@ -13,13 +13,15 @@ from rich.table import Table
 from rich.box import SQUARE
 from rich.markup import escape
 
+# Zentrale Farbvariable für Modifikationen (Standard: "gold3" / Braun)
+COLOR_MODIFIED = "gold3"
+
 def get_info_from_schema(commit_hash, schema_name):
     schema, label = gc.get_schema_from_commit(commit_hash, schema_name)
     symbols = sp.parse_kicad_schematic_for_symbols(schema)
     wires = wp.parse_kicad_schematic_for_wires(schema)
     title = tp.parse_kicad_schematic_for_title_block(schema)
     return {"Wires": wires, "Symbols": symbols, "Title": title, "Label": label}
-
 
 
 def compare_commits(commit_before, commit_after, schema_name, display_settings: SchemaDisplaySetting):
@@ -51,9 +53,9 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
         header_table.add_row(full_header_text)
         console.print(header_table)
 
-        # 2. Print the symbols table right after the info table
+        # 2. Print the symbols table right after the info table (display_settings ignoriert -> druckt immer)
         format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"]), display_settings.symbol)
-        format_wires(compare_wires(commit1["Wires"], commit2["Wires"]), display_settings.wire),
+        format_wires(compare_wires(commit1["Wires"], commit2["Wires"]), display_settings.wire)
         format_title(compare_title(commit1["Title"], commit2["Title"]), display_settings.title)
 
     except Exception as exc:
@@ -87,7 +89,7 @@ def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:
     }
 
 def format_wires(changes: dict, display_setting: bool) -> str:
-    if display_setting is None or not changes:
+    if not changes:
         return ""
 
     console = Console()
@@ -104,16 +106,13 @@ def format_wires(changes: dict, display_setting: bool) -> str:
         f"[bold][white]WIRES[/white][/bold][grey50] (Changed: [/grey50]"
         f"[green]+{added_count}[/green] "
         f"[red]-{removed_count}[/red] "
-        f"[gold3]~{moved_count}[/gold3][grey50])[/grey50]"
+        f"[{COLOR_MODIFIED}]~{moved_count}[/{COLOR_MODIFIED}][grey50])[/grey50]"
     )
     console.print(header_str)
 
-    if not display_setting:
-        return ""
-
     # Build detailed wires table with '#' column
     table = Table(box=SQUARE, border_style="grey50")
-    table.add_column("#", justify="center")
+    table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]uuid[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
@@ -122,19 +121,19 @@ def format_wires(changes: dict, display_setting: bool) -> str:
     def clean_coord(coord):
         return str(coord).replace("(", "").replace(")", "")
 
-    # 1. Removed Wires (Arrow stays white, coordinates red)
+    # 1. Removed Wires (Pfeil bleibt weiß, alte Koordinaten rot)
     for w in changes.get("removed", []):
         st = clean_coord(w.start)
         en = clean_coord(w.end)
         table.add_row("[red]-[/red]", str(w.uuid), f"[red]{st}[/red] -> [red]{en}[/red]", "-")
 
-    # 2. Added Wires (Arrow stays white, coordinates green)
+    # 2. Added Wires (Pfeil bleibt weiß, neue Koordinaten grün)
     for w in changes.get("added", []):
         st = clean_coord(w.start)
         en = clean_coord(w.end)
         table.add_row("[green]+[/green]", str(w.uuid), "-", f"[green]{st}[/green] -> [green]{en}[/green]")
 
-    # 3. Moved Wires (Granular brown coloring based on individual start/end changes)
+    # 3. Moved Wires (Nur 'new' wird eingefärbt, 'old' bleibt weiß/standard, Pfeil bleibt weiß)
     for old_w, new_w in changes.get("moved", []):
         old_st = clean_coord(old_w.start)
         old_en = clean_coord(old_w.end)
@@ -144,19 +143,19 @@ def format_wires(changes: dict, display_setting: bool) -> str:
         start_changed = old_w.start != new_w.start
         end_changed = old_w.end != new_w.end
 
-        # Check styling for start and end
-        st_style = "[gold3]" if start_changed else ""
-        st_close = "[/gold3]" if start_changed else ""
-        en_style = "[gold3]" if end_changed else ""
-        en_close = "[/gold3]" if end_changed else ""
+        # Styling NUR für die neuen Werte, wenn sie sich geändert haben
+        st_style_new = f"[{COLOR_MODIFIED}]" if start_changed else ""
+        st_close_new = f"[/{COLOR_MODIFIED}]" if start_changed else ""
+        en_style_new = f"[{COLOR_MODIFIED}]" if end_changed else ""
+        en_close_new = f"[/{COLOR_MODIFIED}]" if end_changed else ""
         
-        # Arrow is ONLY brown if BOTH changed, otherwise default white
-        arrow = " [gold3]->[/gold3] " if (start_changed and end_changed) else " -> "
+        # Pfeil bleibt immer weiß / ohne Formatierung tags
+        arrow = " -> "
 
-        old_str = f"{st_style}{old_st}{st_close}{arrow}{en_style}{old_en}{en_close}"
-        new_str = f"{st_style}{new_st}{st_close}{arrow}{en_style}{new_en}{en_close}"
+        old_str = f"{old_st}{arrow}{old_en}"
+        new_str = f"{st_style_new}{new_st}{st_close_new}{arrow}{en_style_new}{new_en}{en_close_new}"
 
-        table.add_row("[gold3]~[/gold3]", str(old_w.uuid), old_str, new_str)
+        table.add_row(f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", str(old_w.uuid), old_str, new_str)
 
     console.print(table)
 
@@ -278,18 +277,18 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
         if desc_changes > 0: metrics.append(f"{desc_changes} desc")
         if attr_changes > 0: metrics.append(f"{attr_changes} status")
         
-        metrics_str = f"[grey50], [/grey50][gold3]{', '.join(metrics)}[/gold3]" if metrics else ""
+        metrics_str = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
         
         header_str = (
             f"[bold][white]SYMBOLS[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
             f"[green]+{added_count}[/green] "
             f"[red]-{removed_count}[/red] "
-            f"[gold3]~{modified_count}[/gold3]"
+            f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
             f"{metrics_str}[grey50])[/grey50]"
         )
         console.print(header_str)
 
-    if not display_settings or total_changes == 0:
+    if total_changes == 0:
         return ""
 
     # Build the Rich Table with gray borders
@@ -356,15 +355,15 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             # Only display general info on the first row of a component's changes
             if i == 0:
-                symbol_mark = "[gold3]~[/gold3]"
-                ref_str = f"[italic][gold3]~{new.reference}[/gold3][/italic]" if mod.get("ref_changed") else f"[gold3]{old.reference}[/gold3]"
-                val_str = f"[italic][gold3]~{new.value}[/gold3][/italic]" if mod.get("val_changed") else f"{old.value}"
+                symbol_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
+                ref_str = f"[italic][{COLOR_MODIFIED}]~{new.reference}[/{COLOR_MODIFIED}][/italic]" if mod.get("ref_changed") else f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}]"
+                val_str = f"[italic][{COLOR_MODIFIED}]~{new.value}[/{COLOR_MODIFIED}][/italic]" if mod.get("val_changed") else f"{old.value}"
             else:
                 symbol_mark = ""
                 ref_str = ""
                 val_str = ""
                 
-            # Formatting Old State (white/default) and New State (brown/gold3)
+            # Formatting Old State (white/default) and New State (variable color)
             # Ensure empty attributes are explicitly marked with "-"
             final_old_val = old_val if old_val.strip() else "-"
             final_new_val = new_val if new_val.strip() else "-"
@@ -385,8 +384,8 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
                         diff_idx += 1
                     
                     if diff_idx < len(final_new_val):
-                        # If there is new text, color it brown and keep old text completely white
-                        styled_new = f"{final_new_val[:diff_idx]}[gold3]{final_new_val[diff_idx:]}[/gold3]"
+                        # If there is new text, color it with variables and keep old text completely white
+                        styled_new = f"{final_new_val[:diff_idx]}[{COLOR_MODIFIED}]{final_new_val[diff_idx:]}[/{COLOR_MODIFIED}]"
                         styled_old = final_old_val
                     else:
                         # If there is no new text but missing old text, color the missing part red
@@ -397,7 +396,7 @@ def format_symbols(changes: dict, display_settings: bool) -> str:
                             styled_old = final_old_val
                 else:
                     styled_old = final_old_val
-                    styled_new = f"[gold3]{final_new_val}[/gold3]"
+                    styled_new = f"[{COLOR_MODIFIED}]{final_new_val}[/{COLOR_MODIFIED}]"
             
             table.add_row(
                 symbol_mark, 
@@ -452,15 +451,12 @@ def compare_title(old_tb, new_tb) -> dict:
     for k in all_keys:
         if k in new_comm_map and k not in old_comm_map:
             added_c += 1
-            # BEHOBEN: "status" hinzugefügt
             comment_changes.append({"status": "added", "old": "", "new": new_comm_map[k]}) 
         elif k in old_comm_map and k not in new_comm_map:
             removed_c += 1
-            # BEHOBEN: "status" hinzugefügt
             comment_changes.append({"status": "removed", "old": old_comm_map[k], "new": ""}) 
         elif old_comm_map[k] != new_comm_map[k]:
             mod_c += 1
-            # BEHOBEN: "status" hinzugefügt
             comment_changes.append({"status": "modified", "old": old_comm_map[k], "new": new_comm_map[k]}) 
             
     if comment_changes:
@@ -474,7 +470,7 @@ def compare_title(old_tb, new_tb) -> dict:
     return changes
 
 def format_title(changes: dict, display_setting: bool) -> str:
-    if display_setting is None or not changes:
+    if not changes:
         return ""
 
     console = Console()
@@ -545,33 +541,33 @@ def format_title(changes: dict, display_setting: bool) -> str:
             lbl = labels[attr]
             if status == "added": items.append(f"[green]{lbl}[/green]")
             elif status == "removed": items.append(f"[red]{lbl}[/red]")
-            else: items.append(f"[gold3]{lbl}[/gold3]")
+            else: items.append(f"[{COLOR_MODIFIED}]{lbl}[/{COLOR_MODIFIED}]")
                 
     if "comments" in normalized_changes:
         c_data = normalized_changes["comments"]
-        items.append(f"[green]+{c_data['added_count']}[/green] [red]-{c_data['removed_count']}[/red] [gold3]~{c_data['modified_count']}[/gold3] [gold3]comments[/gold3]")
+        items.append(f"[grey50]comments:[/grey50] [green]+{c_data['added_count']}[/green] [red]-{c_data['removed_count']}[/red] [{COLOR_MODIFIED}]~{c_data['modified_count']}[/{COLOR_MODIFIED}] ")
 
     if items:
         metrics_str = f"[grey50] ([/grey50]{'[grey50], [/grey50]'.join(items)}[grey50])[/grey50]"
         header_str = f"[bold][white]TITLE[/white][/bold]{metrics_str}"
         console.print(header_str)
 
-    if not display_setting or not items:
+    if not items:
         return ""
 
     # ----------------------------------------------------------------
     # Build Detailed Table
     # ----------------------------------------------------------------
     table = Table(box=SQUARE, border_style="grey50")
-    table.add_column("#", justify="center")
+    table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]Attribute[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
-    status_marks = {"added": "[green]+[/green]", "removed": "[red]-[/red]", "modified": "[gold3]~[/gold3]"}
+    status_marks = {"added": "[green]+[/green]", "removed": "[red]-[/red]", "modified": f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"}
 
     def add_diff_row(status, attr_name, old_val, new_val):
-        mark = status_marks.get(status, "[gold3]~[/gold3]")
+        mark = status_marks.get(status, f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]")
         final_old = old_val if old_val.strip() else "-"
         final_new = new_val if new_val.strip() else "-"
         
@@ -588,7 +584,7 @@ def format_title(changes: dict, display_setting: bool) -> str:
                 diff_idx += 1
             
             if diff_idx < len(final_new):
-                styled_new = f"{final_new[:diff_idx]}[gold3]{final_new[diff_idx:]}[/gold3]"
+                styled_new = f"{final_new[:diff_idx]}[{COLOR_MODIFIED}]{final_new[diff_idx:]}[/{COLOR_MODIFIED}]"
                 styled_old = final_old
             else:
                 styled_new = final_new
