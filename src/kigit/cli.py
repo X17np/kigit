@@ -1,8 +1,7 @@
 import argparse
 import sys
 
-from kigit.Schema_Parser import Compare_Schema as cs
-from kigit.Schema_Parser.Classes import SchemaDisplaySetting
+from kigit.Schema_Parser import Compare_Schema
 from kigit.FileFinder import findfile
 from kigit.erc import extract_erc
 from kigit.FlagParser import parse_detail_flags
@@ -24,7 +23,7 @@ def main():
     if file is not None:
         flags = parse_detail_flags(args.details)
 
-        print(cs.main(args.c1, args.c2, file, flags), end='')
+        Compare_Schema.compare_commits(args.c1, args.c2, file, flags)
         if args.e:
             print(extract_erc(file.replace(".kicad_sch", "")), end='')
 

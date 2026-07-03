@@ -22,7 +22,7 @@ def get_info_from_schema(commit_hash, schema_name):
 
 
 
-def main(commit_before, commit_after, schema_name, display_settings: SchemaDisplaySetting):
+def compare_commits(commit_before, commit_after, schema_name, display_settings: SchemaDisplaySetting):
     try:
         # Validate and resolve optional commit hashes
         if commit_before is None and commit_after is not None:
@@ -65,11 +65,11 @@ def main(commit_before, commit_after, schema_name, display_settings: SchemaDispl
         valid_messages = [msg for msg in messages if msg and msg.strip()]
         
         if not valid_messages:
-            return ""
+            return "" # end without output
 
         valid_messages.insert(0, f"#### File: {schema_name}")
 
-        return "\n".join(valid_messages) + "\n"
+        print("\n".join(valid_messages), end="\n")
 
     except Exception as exc:
         print_error(f"{exc}")
@@ -332,7 +332,6 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
             )
 
     console.print(table)
-    return ""
 
 
 def compare_title(old_tb, new_tb) -> dict:
