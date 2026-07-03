@@ -39,7 +39,6 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
         # TODO: Implement future schema flag logic here (display_settings.schema)
 
         # 1. Print the single-line header table first
-        from rich.box import SQUARE
         console = Console()
         header_table = Table(box=SQUARE, border_style="cyan", show_header=False)
         header_table.add_column("Summary")
@@ -53,23 +52,9 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
         console.print(header_table)
 
         # 2. Print the symbols table right after the info table
-        format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"]), display_settings.symbol, display_settings.symbol_details)
-
-        # 3. Process the remaining regular output modules
-        messages = [
-            format_wires(compare_wires(commit1["Wires"], commit2["Wires"]), display_settings.wire),
-            format_title(compare_title(commit1["Title"], commit2["Title"]), display_settings.title)
-        ]
-
-        # Filter out empty messages and strings that only contain whitespaces
-        valid_messages = [msg for msg in messages if msg and msg.strip()]
-        
-        if not valid_messages:
-            return "" # end without output
-
-        valid_messages.insert(0, f"#### File: {schema_name}")
-
-        print("\n".join(valid_messages), end="\n")
+        format_symbols(compare_symbols(commit1["Symbols"], commit2["Symbols"]), display_settings.symbol)
+        format_wires(compare_wires(commit1["Wires"], commit2["Wires"]), display_settings.wire),
+        format_title(compare_title(commit1["Title"], commit2["Title"]), display_settings.title)
 
     except Exception as exc:
         print_error(f"{exc}")
@@ -82,43 +67,98 @@ def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:
     old_ids = set(old_map.keys())
     new_ids = set(new_map.keys())
 
-    common = old_ids & new_ids
-    moved_count = 0
+    added = [new_map[uuid] for uuid in (new_ids - old_ids)]
+    removed = [old_map[uuid] for uuid in (old_ids - new_ids)]
+    moved = []
 
-    for uuid in common:
+    for uuid in (old_ids & new_ids):
         old_wire = old_map[uuid]
         new_wire = new_map[uuid]
-
         if old_wire.start != new_wire.start or old_wire.end != new_wire.end:
-            moved_count += 1
+            moved.append((old_wire, new_wire))
 
     return {
-        "added": len(new_ids - old_ids),
-        "removed": len(old_ids - new_ids),
-        "moved": moved_count
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "moved_count": len(moved),
+        "added": added,
+        "removed": removed,
+        "moved": moved
     }
 
 def format_wires(changes: dict, display_setting: bool) -> str:
-    if display_setting is None:
+    if display_setting is None or not changes:
         return ""
 
-    lines = []
-    
-    if changes.get("added"):
-        lines.append(f"{changes['added']} Wire added")
-    if changes.get("removed"):
-        lines.append(f"{changes['removed']} Wire removed")
-    if changes.get("moved"):
-        lines.append(f"{changes['moved']} Wire positions changed")
+    console = Console()
+    added_count = changes.get("added_count", 0)
+    removed_count = changes.get("removed_count", 0)
+    moved_count = changes.get("moved_count", 0)
+    total_changes = added_count + removed_count + moved_count
 
-    if not lines:
+    if total_changes == 0:
         return ""
 
-    if display_setting is False:
-        total_changes = changes.get("added", 0) + changes.get("removed", 0) + changes.get("moved", 0)
-        return f"Wire Changes ({total_changes})"
+    # Print summary header
+    header_str = (
+        f"[bold][white]WIRES[/white][/bold][grey50] (Changed: [/grey50]"
+        f"[green]+{added_count}[/green] "
+        f"[red]-{removed_count}[/red] "
+        f"[gold3]~{moved_count}[/gold3][grey50])[/grey50]"
+    )
+    console.print(header_str)
+
+    if not display_setting:
+        return ""
+
+    # Build detailed wires table with '#' column
+    table = Table(box=SQUARE, border_style="grey50")
+    table.add_column("#", justify="center")
+    table.add_column("[grey50]uuid[/grey50]")
+    table.add_column("[grey50]old[/grey50]")
+    table.add_column("[grey50]new[/grey50]")
+
+    # Helper to clean brackets from position formats
+    def clean_coord(coord):
+        return str(coord).replace("(", "").replace(")", "")
+
+    # 1. Removed Wires (Arrow stays white, coordinates red)
+    for w in changes.get("removed", []):
+        st = clean_coord(w.start)
+        en = clean_coord(w.end)
+        table.add_row("[red]-[/red]", str(w.uuid), f"[red]{st}[/red] -> [red]{en}[/red]", "-")
+
+    # 2. Added Wires (Arrow stays white, coordinates green)
+    for w in changes.get("added", []):
+        st = clean_coord(w.start)
+        en = clean_coord(w.end)
+        table.add_row("[green]+[/green]", str(w.uuid), "-", f"[green]{st}[/green] -> [green]{en}[/green]")
+
+    # 3. Moved Wires (Granular brown coloring based on individual start/end changes)
+    for old_w, new_w in changes.get("moved", []):
+        old_st = clean_coord(old_w.start)
+        old_en = clean_coord(old_w.end)
+        new_st = clean_coord(new_w.start)
+        new_en = clean_coord(new_w.end)
+
+        start_changed = old_w.start != new_w.start
+        end_changed = old_w.end != new_w.end
+
+        # Check styling for start and end
+        st_style = "[gold3]" if start_changed else ""
+        st_close = "[/gold3]" if start_changed else ""
+        en_style = "[gold3]" if end_changed else ""
+        en_close = "[/gold3]" if end_changed else ""
         
-    return "Wire Changes:\n\t" + "\n\t".join(lines)
+        # Arrow is ONLY brown if BOTH changed, otherwise default white
+        arrow = " [gold3]->[/gold3] " if (start_changed and end_changed) else " -> "
+
+        old_str = f"{st_style}{old_st}{st_close}{arrow}{en_style}{old_en}{en_close}"
+        new_str = f"{st_style}{new_st}{st_close}{arrow}{en_style}{new_en}{en_close}"
+
+        table.add_row("[gold3]~[/gold3]", str(old_w.uuid), old_str, new_str)
+
+    console.print(table)
 
 
 
@@ -204,7 +244,7 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         "modified": modified_symbols
     }
 
-def format_symbols(changes: dict, display_summary: bool, display_details: bool) -> str:
+def format_symbols(changes: dict, display_settings: bool) -> str:
     console = Console()
 
     # Calculate metrics for the header
@@ -249,7 +289,7 @@ def format_symbols(changes: dict, display_summary: bool, display_details: bool) 
         )
         console.print(header_str)
 
-    if not display_details or total_changes == 0:
+    if not display_settings or total_changes == 0:
         return ""
 
     # Build the Rich Table with gray borders
@@ -379,13 +419,57 @@ def compare_title(old_tb, new_tb) -> dict:
         old_val = getattr(old_tb, attr, None) if old_tb else None
         new_val = getattr(new_tb, attr, None) if new_tb else None
         if old_val != new_val:
-            changes[attr] = (old_val, new_val)
+            status = "modified"
+            if not old_val and new_val:
+                status = "added"
+            elif old_val and not new_val:
+                status = "removed"
+            changes[attr] = {
+                "status": status,
+                "old": str(old_val) if old_val is not None else "",
+                "new": str(new_val) if new_val is not None else ""
+            }
             
     # Compare comments list attribute
     old_comments = old_tb.comments if (old_tb and old_tb.comments) else []
     new_comments = new_tb.comments if (new_tb and new_tb.comments) else []
-    if old_comments != new_comments:
-        changes["comments"] = (old_comments, new_comments)
+    
+    # Helper to extract identifier and text safely
+    def get_comment_data(item):
+        if isinstance(item, (tuple, list)) and len(item) >= 2:
+            return str(item[0]), str(item[1])
+        return str(item), str(item)
+
+    old_comm_map = {get_comment_data(c)[0]: get_comment_data(c)[1] for c in old_comments}
+    new_comm_map = {get_comment_data(c)[0]: get_comment_data(c)[1] for c in new_comments}
+    
+    comment_changes = []
+    added_c = 0
+    removed_c = 0
+    mod_c = 0
+    
+    all_keys = set(old_comm_map.keys()) | set(new_comm_map.keys())
+    for k in all_keys:
+        if k in new_comm_map and k not in old_comm_map:
+            added_c += 1
+            # BEHOBEN: "status" hinzugefügt
+            comment_changes.append({"status": "added", "old": "", "new": new_comm_map[k]}) 
+        elif k in old_comm_map and k not in new_comm_map:
+            removed_c += 1
+            # BEHOBEN: "status" hinzugefügt
+            comment_changes.append({"status": "removed", "old": old_comm_map[k], "new": ""}) 
+        elif old_comm_map[k] != new_comm_map[k]:
+            mod_c += 1
+            # BEHOBEN: "status" hinzugefügt
+            comment_changes.append({"status": "modified", "old": old_comm_map[k], "new": new_comm_map[k]}) 
+            
+    if comment_changes:
+        changes["comments"] = {
+            "added_count": added_c,
+            "removed_count": removed_c,
+            "modified_count": mod_c,
+            "list": comment_changes
+        }
         
     return changes
 
@@ -393,49 +477,134 @@ def format_title(changes: dict, display_setting: bool) -> str:
     if display_setting is None or not changes:
         return ""
 
-    detail_lines = []
-    fields = [
-        ("title", "Title", False),
-        ("company", "Company", False),
-        ("date", "Date", False),
-        ("revision", "Revision", False),
-        ("comments", "Comments", True)
-    ]
+    console = Console()
     
-    for field, label, is_list in fields:
-        if field in changes:
-            old_val, new_val = changes[field]
-            
-            if field == "comments":
-                if not new_val:
-                    for item in old_val:
-                        ident = item[0] if isinstance(item, (tuple, list)) else item
-                        detail_lines.append(f"Comment {ident} was removed")
-                elif not old_val:
-                    for item in new_val:
-                        if isinstance(item, (tuple, list)) and len(item) >= 2:
-                            detail_lines.append(f"Comment{item[0]} was added: {item[1]}")
-                        else:
-                            detail_lines.append(f"Comment was added: {item}")
-                else:
-                    detail_lines.append("Comments were changed to:")
-                    for item in new_val:
-                        if isinstance(item, (tuple, list)) and len(item) >= 2:
-                            detail_lines.append(f"\tComment {item[0]}: {item[1]}")
-                        else:
-                            detail_lines.append(f"\tComment: {item}")
-            else:
-                if new_val is None:
-                    detail_lines.append(f"{label} was removed")
-                elif old_val is None:
-                    detail_lines.append(f"{label} was added: {new_val}")
-                else:
-                    detail_lines.append(f"{label} was changed to {new_val}")
+    # ----------------------------------------------------------------
+    # Robust Normalization Layer (Handles both old Tuple and new Dict formats)
+    # ----------------------------------------------------------------
+    normalized_changes = {}
+    labels = {"title": "title", "company": "company", "date": "date", "revision": "rev"}
+    
+    for attr in ["title", "company", "date", "revision"]:
+        if attr in changes:
+            val = changes[attr]
+            if isinstance(val, dict):
+                normalized_changes[attr] = val
+            elif isinstance(val, (tuple, list)) and len(val) == 2:
+                old_val = str(val[0]) if val[0] is not None else ""
+                new_val = str(val[1]) if val[1] is not None else ""
+                if not old_val and new_val: status = "added"
+                elif old_val and not new_val: status = "removed"
+                else: status = "modified"
+                normalized_changes[attr] = {"status": status, "old": old_val, "new": new_val}
 
-    if not detail_lines:
+    if "comments" in changes:
+        c_data = changes["comments"]
+        if isinstance(c_data, dict) and "list" in c_data:
+            normalized_changes["comments"] = c_data
+        elif isinstance(c_data, (tuple, list)) and len(c_data) == 2:
+            old_comments, new_comments = c_data
+            def get_comment_data(item):
+                if isinstance(item, (tuple, list)) and len(item) >= 2:
+                    return str(item[0]), str(item[1])
+                return str(item), str(item)
+            
+            old_comm_map = {get_comment_data(c)[0]: get_comment_data(c)[1] for c in (old_comments or [])}
+            new_comm_map = {get_comment_data(c)[0]: get_comment_data(c)[1] for c in (new_comments or [])}
+            
+            comment_changes = []
+            added_c, removed_c, mod_c = 0, 0, 0
+            
+            all_keys = set(old_comm_map.keys()) | set(new_comm_map.keys())
+            for k in all_keys:
+                if k in new_comm_map and k not in old_comm_map:
+                    added_c += 1
+                    comment_changes.append({"status": "added", "old": "", "new": new_comm_map[k]})
+                elif k in old_comm_map and k not in new_comm_map:
+                    removed_c += 1
+                    comment_changes.append({"status": "removed", "old": old_comm_map[k], "new": ""})
+                elif old_comm_map[k] != new_comm_map[k]:
+                    mod_c += 1
+                    comment_changes.append({"status": "modified", "old": old_comm_map[k], "new": new_comm_map[k]})
+            
+            if comment_changes:
+                normalized_changes["comments"] = {
+                    "added_count": added_c,
+                    "removed_count": removed_c,
+                    "modified_count": mod_c,
+                    "list": comment_changes
+                }
+
+    # ----------------------------------------------------------------
+    # Header Generation
+    # ----------------------------------------------------------------
+    items = []
+    for attr in ["title", "company", "date", "revision"]:
+        if attr in normalized_changes:
+            status = normalized_changes[attr]["status"]
+            lbl = labels[attr]
+            if status == "added": items.append(f"[green]{lbl}[/green]")
+            elif status == "removed": items.append(f"[red]{lbl}[/red]")
+            else: items.append(f"[gold3]{lbl}[/gold3]")
+                
+    if "comments" in normalized_changes:
+        c_data = normalized_changes["comments"]
+        items.append(f"[green]+{c_data['added_count']}[/green] [red]-{c_data['removed_count']}[/red] [gold3]~{c_data['modified_count']}[/gold3] [gold3]comments[/gold3]")
+
+    if items:
+        metrics_str = f"[grey50] ([/grey50]{'[grey50], [/grey50]'.join(items)}[grey50])[/grey50]"
+        header_str = f"[bold][white]TITLE[/white][/bold]{metrics_str}"
+        console.print(header_str)
+
+    if not display_setting or not items:
         return ""
 
-    if display_setting is False:
-        return f"Titleblock Changes ({len(detail_lines)})"
+    # ----------------------------------------------------------------
+    # Build Detailed Table
+    # ----------------------------------------------------------------
+    table = Table(box=SQUARE, border_style="grey50")
+    table.add_column("#", justify="center")
+    table.add_column("[grey50]Attribute[/grey50]")
+    table.add_column("[grey50]old[/grey50]")
+    table.add_column("[grey50]new[/grey50]")
 
-    return "Titleblock Changes:\n\t" + "\n\t".join(detail_lines)
+    status_marks = {"added": "[green]+[/green]", "removed": "[red]-[/red]", "modified": "[gold3]~[/gold3]"}
+
+    def add_diff_row(status, attr_name, old_val, new_val):
+        mark = status_marks.get(status, "[gold3]~[/gold3]")
+        final_old = old_val if old_val.strip() else "-"
+        final_new = new_val if new_val.strip() else "-"
+        
+        if final_old == "-" and final_new != "-":
+            styled_old = final_old
+            styled_new = f"[green]{final_new}[/green]"
+        elif final_old != "-" and final_new == "-":
+            styled_old = f"[red]{final_old}[/red]"
+            styled_new = "-"
+        else:
+            diff_idx = 0
+            min_len = min(len(final_old), len(final_new))
+            while diff_idx < min_len and final_old[diff_idx] == final_new[diff_idx]:
+                diff_idx += 1
+            
+            if diff_idx < len(final_new):
+                styled_new = f"{final_new[:diff_idx]}[gold3]{final_new[diff_idx:]}[/gold3]"
+                styled_old = final_old
+            else:
+                styled_new = final_new
+                if diff_idx < len(final_old):
+                    styled_old = f"{final_old[:diff_idx]}[red]{final_old[diff_idx:]}[/red]"
+                else:
+                    styled_old = final_old
+                    
+        table.add_row(mark, attr_name, styled_old, styled_new)
+
+    for attr in ["title", "company", "date", "revision"]:
+        if attr in normalized_changes:
+            add_diff_row(normalized_changes[attr]["status"], labels[attr], normalized_changes[attr]["old"], normalized_changes[attr]["new"])
+            
+    if "comments" in normalized_changes:
+        for c in normalized_changes["comments"]["list"]:
+            add_diff_row(c["status"], "comment", c["old"], c["new"])
+
+    console.print(table)
