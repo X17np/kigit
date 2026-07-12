@@ -37,6 +37,15 @@ class TitleBlock:
         self.revision = revision
         self.comments = comments if comments is not None else []
 
+class Subsheet:
+    def __init__(self, uuid: str, sheetname: str, sheetfile: str, position: tuple, rotation: float):
+        self.uuid = uuid
+        self.sheetname = sheetname
+        self.sheetfile = sheetfile
+        self.position = position
+        self.rotation = rotation
+    
+
 class SchemaDisplaySetting:
     # if corresponding boolean is True then it will be shown fully, 
     # if it is False it will be collapsed, 
