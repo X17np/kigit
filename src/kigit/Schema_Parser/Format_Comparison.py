@@ -167,8 +167,8 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             if i == 0:
                 symbol_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
-                ref_str = f"[italic][{COLOR_MODIFIED}]~{new.reference}[/{COLOR_MODIFIED}][/italic]" if mod.get("ref_changed") else f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}]"
-                val_str = f"[italic][{COLOR_MODIFIED}]~{new.value}[/{COLOR_MODIFIED}][/italic]" if mod.get("val_changed") else f"{old.value}"
+                ref_str = f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("ref_changed") else f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}]"
+                val_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{new.value}[/white]" if mod.get("val_changed") else f"{old.value}"
             else:
                 symbol_mark = ""
                 ref_str = ""
@@ -321,9 +321,9 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             if i == 0:
                 subsheet_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
-                name_str = f"[italic][{COLOR_MODIFIED}]~{new.sheetname}[/{COLOR_MODIFIED}][/italic]" if mod.get("name_changed") else f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}]"
+                name_str = f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("name_changed") else f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}]"
                 clean_new_file = new.sheetfile.replace(".kicad_sch", "")
-                file_str = f"[italic][{COLOR_MODIFIED}]~{clean_new_file}[/{COLOR_MODIFIED}][/italic]" if mod.get("file_changed") else f"{old.sheetfile.replace('.kicad_sch', '')}"
+                file_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{clean_new_file}[/white]" if mod.get("file_changed") else f"{old.sheetfile.replace('.kicad_sch', '')}"
             else:
                 subsheet_mark = ""
                 name_str = ""
@@ -370,7 +370,6 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
 
     if has_rows:
         console.print(table)
-
 
 def format_wires(changes: dict, display_setting: bool) -> str:
     if not changes or display_setting is None:
