@@ -9,13 +9,14 @@ from rich.box import SQUARE
 from rich.markup import escape
 
 
-def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes, wires_changes, title_changes, display_settings):
+def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes, subsheets_changes, wires_changes, title_changes, display_settings):
     has_symbol_changes = (symbols_changes.get("added_count", 0) + symbols_changes.get("removed_count", 0) + len(symbols_changes.get("modified", []))) > 0
+    has_subsheet_changes = (subsheets_changes.get("added_count", 0) + subsheets_changes.get("removed_count", 0) + len(subsheets_changes.get("modified", []))) > 0
     has_wire_changes = (wires_changes.get("added_count", 0) + wires_changes.get("removed_count", 0) + wires_changes.get("moved_count", 0)) > 0
     has_title_changes = len(title_changes) > 0
 
     # Skip all printing if there are absolutely no changes
-    if not (has_symbol_changes or has_wire_changes or has_title_changes):
+    if not (has_symbol_changes or has_subsheet_changes or has_wire_changes or has_title_changes):
         return
 
     # 1. Print the single-line header table first
@@ -32,7 +33,8 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
     console.print(header_table)
 
     # 2. Print structural tables according to display settings and calculated changes
-    format_symbols(symbols_changes, display_settings)  # Übergibt jetzt das komplette Objekt
+    format_symbols(symbols_changes, display_settings)  # Pass the complete object
+    format_subsheets(subsheets_changes, display_settings.subsheet)
     format_wires(wires_changes, display_settings.wire)
     format_title(title_changes, display_settings.title)
 
@@ -212,6 +214,160 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
             has_rows = True
 
     # Nur ausgeben, wenn nach der Filterung tatsächlich Einträge existieren
+    if has_rows:
+        console.print(table)
+
+
+def format_subsheets(changes: dict, show_subsheet: bool) -> str:
+    if not show_subsheet:
+        return ""
+
+    console = Console()
+
+    # Calculate metrics for the header
+    added_count = changes.get("added_count", 0)
+    removed_count = changes.get("removed_count", 0)
+    modified_count = len(changes.get("modified", []))
+    
+    name_changes = changes.get("name_changes", 0)
+    file_changes = changes.get("file_changes", 0)
+    pos_changes = changes.get("position_changes", 0)
+    rot_changes = changes.get("rotation_changes", 0)
+    
+    total_changes = added_count + removed_count + modified_count
+
+    if total_changes == 0:
+        return ""
+
+    # Print summary header
+    metrics = []
+    if name_changes > 0: metrics.append(f"{name_changes} name")
+    if file_changes > 0: metrics.append(f"{file_changes} file")
+    if pos_changes > 0: metrics.append(f"{pos_changes} pos")
+    if rot_changes > 0: metrics.append(f"{rot_changes} rot")
+    
+    metrics_str = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
+    
+    header_str = (
+        f"[bold][white]SUBSHEETS[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
+        f"[green]+{added_count}[/green] "
+        f"[red]-{removed_count}[/red] "
+        f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
+        f"{metrics_str}[grey50])[/grey50]"
+    )
+    console.print(header_str)
+
+    # Build the Rich Table with gray borders
+    table = Table(box=SQUARE, border_style="grey50")
+    table.add_column("[grey50]#[/grey50]", width=3, justify="center")
+    table.add_column("[grey50]Name[/grey50]")
+    table.add_column("[grey50]File[/grey50]")
+    table.add_column("[grey50]Change[/grey50]")
+    table.add_column("[grey50]old[/grey50]")
+    table.add_column("[grey50]new[/grey50]")
+
+    has_rows = False
+
+    # 1. Removed Subsheets
+    for s in changes.get("removed", []):
+        clean_file = s.sheetfile.replace(".kicad_sch", "")
+        table.add_row(
+            "[red]-[/red]", 
+            f"[red]{s.sheetname}[/red]", 
+            f"{clean_file}", 
+            "removed",
+            "[red]old[/red]", 
+            "-"
+        )
+        has_rows = True
+
+    # 2. Added Subsheets
+    for s in changes.get("added", []):
+        clean_file = s.sheetfile.replace(".kicad_sch", "")
+        table.add_row(
+            "[green]+[/green]", 
+            f"[green]{s.sheetname}[/green]", 
+            f"{clean_file}", 
+            "added",
+            "-", 
+            "[green]new[/green]"
+        )
+        has_rows = True
+
+    # 3. Modified Subsheets
+    for mod in changes.get("modified", []):
+        old = mod["old"]
+        new = mod["new"]
+        
+        mod_list = []
+        
+        if mod.get("name_changed"):
+            mod_list.append(("name", str(old.sheetname), str(new.sheetname)))
+        if mod.get("file_changed"):
+            old_file = str(old.sheetfile).replace(".kicad_sch", "")
+            new_file = str(new.sheetfile).replace(".kicad_sch", "")
+            mod_list.append(("file", old_file, new_file))
+        if mod.get("pos_changed"):
+            mod_list.append(("position", str(old.position).replace("(", "").replace(")", ""), str(new.position).replace("(", "").replace(")", "")))
+        if mod.get("rot_changed"):
+            old_rot = str(old.rotation)
+            new_rot = str(new.rotation)
+            mod_list.append(("rotation", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
+
+        if not mod_list:
+            continue
+
+        # Add rows for each changed attribute
+        for i, (ctype, old_val, new_val) in enumerate(mod_list):
+            if i == 0:
+                subsheet_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
+                name_str = f"[italic][{COLOR_MODIFIED}]~{new.sheetname}[/{COLOR_MODIFIED}][/italic]" if mod.get("name_changed") else f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}]"
+                clean_new_file = new.sheetfile.replace(".kicad_sch", "")
+                file_str = f"[italic][{COLOR_MODIFIED}]~{clean_new_file}[/{COLOR_MODIFIED}][/italic]" if mod.get("file_changed") else f"{old.sheetfile.replace('.kicad_sch', '')}"
+            else:
+                subsheet_mark = ""
+                name_str = ""
+                file_str = ""
+                
+            final_old_val = old_val if old_val.strip() else "-"
+            final_new_val = new_val if new_val.strip() else "-"
+            
+            if final_old_val == "-" and final_new_val != "-":
+                styled_old = final_old_val
+                styled_new = f"[green]{final_new_val}[/green]"
+            elif final_old_val != "-" and final_new_val == "-":
+                styled_old = f"[red]{final_old_val}[/red]"
+                styled_new = f"[white]{final_new_val}[/white]"
+            else:
+                if ctype in ["name", "file"]:
+                    diff_idx = 0
+                    min_len = min(len(final_old_val), len(final_new_val))
+                    while diff_idx < min_len and final_old_val[diff_idx] == final_new_val[diff_idx]:
+                        diff_idx += 1
+                    
+                    if diff_idx < len(final_new_val):
+                        styled_new = f"{final_new_val[:diff_idx]}[{COLOR_MODIFIED}]{final_new_val[diff_idx:]}[/{COLOR_MODIFIED}]"
+                        styled_old = final_old_val
+                    else:
+                        styled_new = final_new_val
+                        if diff_idx < len(final_old_val):
+                            styled_old = f"{final_old_val[:diff_idx]}[red]{final_old_val[diff_idx:]}[/red]"
+                        else:
+                            styled_old = final_old_val
+                else:
+                    styled_old = final_old_val
+                    styled_new = f"[{COLOR_MODIFIED}]{final_new_val}[/{COLOR_MODIFIED}]"
+            
+            table.add_row(
+                subsheet_mark, 
+                name_str, 
+                file_str, 
+                ctype, 
+                styled_old, 
+                styled_new
+            )
+            has_rows = True
+
     if has_rows:
         console.print(table)
 

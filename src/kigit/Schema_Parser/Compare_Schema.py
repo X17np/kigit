@@ -1,9 +1,10 @@
 from . import Get_Schematic as gc
-from . import Symbol_Parser as sp
+from . import Symbol_Parser as sym_parser
+from . import Subsheet_Parser as sub_parser
 from . import Wire_Parser as wp
 from . import Title_Parser as tp
 from . import Format_Comparison as format
-from .Classes import Wire, Symbol, SchemaDisplaySetting
+from .Classes import *
 
 from kigit.error_handling import *
 
@@ -11,10 +12,11 @@ from typing import List
 
 def get_info_from_schema(commit_hash, schema_name):
     schema, label = gc.get_schema_from_commit(commit_hash, schema_name)
-    symbols = sp.parse_kicad_schematic_for_symbols(schema)
+    symbols = sym_parser.parse_kicad_schematic_for_symbols(schema)
+    subsheets = sub_parser.parse_kicad_schematic_for_subsheets(schema)
     wires = wp.parse_kicad_schematic_for_wires(schema)
     title = tp.parse_kicad_schematic_for_title_block(schema)
-    return {"Wires": wires, "Symbols": symbols, "Title": title, "Label": label}
+    return {"Wires": wires, "Symbols": symbols, "Subsheets": subsheets, "Title": title, "Label": label}
 
 
 def compare_commits(commit_before, commit_after, schema_name, display_settings: SchemaDisplaySetting):
@@ -35,40 +37,17 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
 
         # Pre-calculate changes to check if anything has changed globally
         symbols_changes = compare_symbols(commit1["Symbols"], commit2["Symbols"])
+        subsheets_changes = compare_subsheets(commit1["Subsheets"], commit2["Subsheets"])
         wires_changes = compare_wires(commit1["Wires"], commit2["Wires"])
         title_changes = compare_title(commit1["Title"], commit2["Title"])
         
-        format.format_comparison(schema_name,commit1['Label'],commit2['Label'],symbols_changes,wires_changes,title_changes,display_settings)
+        format.format_comparison(schema_name,commit1['Label'],commit2['Label'],
+                                 symbols_changes, subsheets_changes, wires_changes, title_changes,
+                                 display_settings)
 
     except Exception as exc:
         print_error(f"{exc}")
 
-
-def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:
-    old_map = {w.uuid: w for w in old_wires}
-    new_map = {w.uuid: w for w in new_wires}
-
-    old_ids = set(old_map.keys())
-    new_ids = set(new_map.keys())
-
-    added = [new_map[uuid] for uuid in (new_ids - old_ids)]
-    removed = [old_map[uuid] for uuid in (old_ids - new_ids)]
-    moved = []
-
-    for uuid in (old_ids & new_ids):
-        old_wire = old_map[uuid]
-        new_wire = new_map[uuid]
-        if old_wire.start != new_wire.start or old_wire.end != new_wire.end:
-            moved.append((old_wire, new_wire))
-
-    return {
-        "added_count": len(added),
-        "removed_count": len(removed),
-        "moved_count": len(moved),
-        "added": added,
-        "removed": removed,
-        "moved": moved
-    }
 
 def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) -> dict:
     old_map = {s.uuid: s for s in old_symbols}
@@ -152,6 +131,85 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         "modified": modified_symbols
     }
 
+def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subsheet"]) -> dict:
+    old_map = {s.uuid: s for s in old_subsheets}
+    new_map = {s.uuid: s for s in new_subsheets}
+
+    old_ids = set(old_map.keys())
+    new_ids = set(new_map.keys())
+
+    added = new_ids - old_ids
+    removed = old_ids - new_ids
+    common = old_ids & new_ids
+
+    name_changes = 0
+    file_changes = 0
+    position_changes = 0
+    rotation_changes = 0
+    modified_subsheets = []
+
+    for uid in common:
+        old = old_map[uid]
+        new = new_map[uid]
+
+        name_changed = old.sheetname != new.sheetname
+        file_changed = old.sheetfile != new.sheetfile
+        pos_changed = old.position != new.position
+        rot_changed = old.rotation != new.rotation
+
+        if name_changed: name_changes += 1
+        if file_changed: file_changes += 1
+        if pos_changed: position_changes += 1
+        if rot_changed: rotation_changes += 1
+
+        if any([name_changed, file_changed, pos_changed, rot_changed]):
+            modified_subsheets.append({
+                "old": old,
+                "new": new,
+                "name_changed": name_changed,
+                "file_changed": file_changed,
+                "pos_changed": pos_changed,
+                "rot_changed": rot_changed
+            })
+
+    return {
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "name_changes": name_changes,
+        "file_changes": file_changes,
+        "position_changes": position_changes,
+        "rotation_changes": rotation_changes,
+        "added": [new_map[uid] for uid in added],
+        "removed": [old_map[uid] for uid in removed],
+        "modified": modified_subsheets
+    }
+
+
+def compare_wires(old_wires: List[Wire], new_wires: List[Wire]) -> dict:
+    old_map = {w.uuid: w for w in old_wires}
+    new_map = {w.uuid: w for w in new_wires}
+
+    old_ids = set(old_map.keys())
+    new_ids = set(new_map.keys())
+
+    added = [new_map[uuid] for uuid in (new_ids - old_ids)]
+    removed = [old_map[uuid] for uuid in (old_ids - new_ids)]
+    moved = []
+
+    for uuid in (old_ids & new_ids):
+        old_wire = old_map[uuid]
+        new_wire = new_map[uuid]
+        if old_wire.start != new_wire.start or old_wire.end != new_wire.end:
+            moved.append((old_wire, new_wire))
+
+    return {
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "moved_count": len(moved),
+        "added": added,
+        "removed": removed,
+        "moved": moved
+    }
 
 def compare_title(old_tb, new_tb) -> dict:
     changes = {}

@@ -23,6 +23,7 @@ def parse_detail_flags(flags_str: str) -> SchemaDisplaySetting:
         wire=True,
         title=True,
         symbol=True,
+        subsheet=True,
         value= True,
         reference= True,
         position= True,
