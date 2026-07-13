@@ -55,6 +55,7 @@ class SchemaDisplaySetting:
         wire: bool,
         title: bool,
         symbol: bool,
+        subsheet: bool,
         #filter symbols:
         value: bool,
         reference: bool,
@@ -68,9 +69,12 @@ class SchemaDisplaySetting:
         added_sym:bool,
         removed_sym:bool
         ):
+
         self.wire = wire
         self.symbol = symbol
         self.title = title
+        self.subsheet = subsheet
+        
         self.value = value
         self.reference = reference
         self.position = position
