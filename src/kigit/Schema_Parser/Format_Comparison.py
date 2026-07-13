@@ -1,15 +1,101 @@
 from .Classes import SchemaDisplaySetting
-
-# Zentrale Farbvariable für Modifikationen (Standard: "gold3" / Braun)
-COLOR_MODIFIED = "yellow"
-
 from rich.console import Console
 from rich.table import Table
 from rich.box import SQUARE
 from rich.markup import escape
 
+# Zentrale Farbvariable für Modifikationen (Standard: "gold3" / Braun)
+COLOR_MODIFIED = "yellow"
 
-def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes, subsheets_changes, wires_changes, title_changes, display_settings):
+# Globale Console-Instanz, um mehrfache Instanziierungen zu vermeiden
+_console = Console()
+
+
+def _clean_coord(coord) -> str:
+    """Entfernt Klammern aus Koordinaten-Formaten."""
+    return str(coord).replace("(", "").replace(")", "")
+
+
+def _style_diff_text(old_val: str, new_val: str, char_diff: bool = True) -> tuple[str, str]:
+    """
+    Vergleicht zwei Strings und hebt Unterschiede für die Rich-Ausgabe hervor.
+    Kapselt die zuvor redundante Logik aus Symbols, Subsheets und Titles.
+    """
+    final_old = old_val if old_val.strip() else "-"
+    final_new = new_val if new_val.strip() else "-"
+    
+    if final_old == "-" and final_new != "-":
+        return final_old, f"[green]{final_new}[/green]"
+    if final_old != "-" and final_new == "-":
+        return f"[red]{final_old}[/red]", "-"
+        
+    if char_diff:
+        diff_idx = 0
+        min_len = min(len(final_old), len(final_new))
+        while diff_idx < min_len and final_old[diff_idx] == final_new[diff_idx]:
+            diff_idx += 1
+            
+        if diff_idx < len(final_new):
+            styled_new = f"{final_new[:diff_idx]}[{COLOR_MODIFIED}]{final_new[diff_idx:]}[/{COLOR_MODIFIED}]"
+            styled_old = final_old
+        else:
+            styled_new = final_new
+            if diff_idx < len(final_old):
+                styled_old = f"{final_old[:diff_idx]}[red]{final_old[diff_idx:]}[/red]"
+            else:
+                styled_old = final_old
+        return styled_old, styled_new
+    
+    return final_old, f"[{COLOR_MODIFIED}]{final_new}[/{COLOR_MODIFIED}]"
+
+def _align_decimal_columns(rows: list, col_indices: list) -> list:
+    import re
+    updated_rows = [list(r) for r in rows]
+    for col_idx in col_indices:
+        tokenized_all = []
+        max_pre = {}
+        
+        # Phase 1: Tokenize and find maximum pre-decimal lengths per number index
+        for r in updated_rows:
+            s = str(r[col_idx])
+            parts = re.split(r'(\[[^\]]*\])', s)
+            tokens = []
+            num_idx = 0
+            for part in parts:
+                if part.startswith('[') and part.endswith(']'):
+                    tokens.append(('tag', part))
+                else:
+                    sub_parts = re.split(r'(\d+(?:\.\d+)?)', part)
+                    for sub in sub_parts:
+                        if sub and re.match(r'^\d+(?:\.\d+)?$', sub):
+                            pre = sub.split('.')[0]
+                            if num_idx not in max_pre:
+                                max_pre[num_idx] = 0
+                            max_pre[num_idx] = max(max_pre[num_idx], len(pre))
+                            tokens.append(('num', sub, num_idx))
+                            num_idx += 1
+                        elif sub:
+                            tokens.append(('text', sub))
+            tokenized_all.append(tokens)
+            
+        # Phase 2: Pad numbers dynamically based on calculated max lengths
+        for i, tokens in enumerate(tokenized_all):
+            res = []
+            for t in tokens:
+                if t[0] == 'num':
+                    val = t[1]
+                    idx = t[2]
+                    pre = val.split('.')[0]
+                    padding = ' ' * (max_pre[idx] - len(pre))
+                    res.append(padding + val)
+                else:
+                    res.append(t[1])
+            updated_rows[i][col_idx] = "".join(res)
+            
+    return updated_rows
+
+
+def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes, subsheets_changes, wires_changes, title_changes, display_settings) -> None:
     has_symbol_changes = (symbols_changes.get("added_count", 0) + symbols_changes.get("removed_count", 0) + len(symbols_changes.get("modified", []))) > 0
     has_subsheet_changes = (subsheets_changes.get("added_count", 0) + subsheets_changes.get("removed_count", 0) + len(subsheets_changes.get("modified", []))) > 0
     has_wire_changes = (wires_changes.get("added_count", 0) + wires_changes.get("removed_count", 0) + wires_changes.get("moved_count", 0)) > 0
@@ -20,17 +106,15 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
         return
 
     # 1. Print the single-line header table first
-    console = Console()
     header_table = Table(box=SQUARE, border_style="cyan", show_header=False)
     header_table.add_column("Summary")
     
-    # Combine everything into a single line within one cell
     label1_safe = escape(commit_label1)
     label2_safe = escape(commit_label2)
     
     full_header_text = f"[white]{schema_name}[/white]   [grey50]{label1_safe} (old) -> {label2_safe} (new)[/grey50]"
     header_table.add_row(full_header_text)
-    console.print(header_table)
+    _console.print(header_table)
 
     # 2. Print structural tables according to display settings and calculated changes
     format_symbols(symbols_changes, display_settings)  # Pass the complete object
@@ -39,11 +123,9 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
     format_title(title_changes, display_settings.title)
 
 
-def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str:
+def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> None:
     if display_settings is None:
-        return ""
-
-    console = Console()
+        return
 
     # Calculate metrics for the header (Bleibt ungefiltert für den globalen Overview)
     added_count = changes.get("added_count", 0)
@@ -66,7 +148,7 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
     total_changes = added_count + removed_count + modified_count
 
     if total_changes == 0:
-        return ""
+        return
 
     # Print summary header
     metrics = []
@@ -87,11 +169,11 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
         f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
         f"{metrics_str}[grey50])[/grey50]"
     )
-    console.print(header_str)
+    _console.print(header_str)
 
     # Return early if detailed view is collapsed
     if not display_settings.symbol:
-        return ""
+        return
 
     # Build the Rich Table with gray borders
     table = Table(box=SQUARE, border_style="grey50")
@@ -102,48 +184,30 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
-    has_rows = False
+    raw_rows = []
 
-    # 1. Removed Symbols (Gefiltert über removed_sym)
+    # 1. Removed Symbols
     if display_settings.removed_sym:
         for s in changes.get("removed", []):
-            table.add_row(
-                "[red]-[/red]", 
-                f"[red]{s.reference}[/red]", 
-                f"{s.value}", 
-                "removed",
-                "[red]old[/red]", 
-                "-"
-            )
-            has_rows = True
+            raw_rows.append(("[red]-[/red]", f"[red]{s.reference}[/red]", f"{s.value}", "removed", "[red]old[/red]", "-"))
 
-    # 2. Added Symbols (Gefiltert über added_sym)
+    # 2. Added Symbols
     if display_settings.added_sym:
         for s in changes.get("added", []):
-            table.add_row(
-                "[green]+[/green]", 
-                f"[green]{s.reference}[/green]", 
-                f"{s.value}", 
-                "added",
-                "-", 
-                "[green]new[/green]"
-            )
-            has_rows = True
+            raw_rows.append(("[green]+[/green]", f"[green]{s.reference}[/green]", f"{s.value}", "added", "-", "[green]new[/green]"))
 
-    # 3. Modified Symbols (Gefiltert nach spezifischen Attributen)
+    # 3. Modified Symbols
     for mod in changes.get("modified", []):
         old = mod["old"]
         new = mod["new"]
         
-        # Collect individual changes for this component based on display settings
         mod_list = []
-        
         if mod.get("ref_changed") and display_settings.reference:
             mod_list.append(("reference", str(old.reference), str(new.reference)))
         if mod.get("val_changed") and display_settings.value:
             mod_list.append(("value", str(old.value), str(new.value)))
         if mod.get("pos_changed") and display_settings.position:
-            mod_list.append(("position", str(old.position).replace("(", "").replace(")", ""), str(new.position).replace("(", "").replace(")", "")))
+            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
         if mod.get("rot_changed") and display_settings.rotation:
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
@@ -159,7 +223,6 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
         if mod.get("on_board_changed") and display_settings.on_board:
             mod_list.append(("on board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
 
-        # Wenn für dieses Bauteil alle Modifikationen ausgeblendet werden sollen, überspringen
         if not mod_list:
             continue
 
@@ -170,59 +233,23 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> str
                 ref_str = f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("ref_changed") else f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}]"
                 val_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{new.value}[/white]" if mod.get("val_changed") else f"{old.value}"
             else:
-                symbol_mark = ""
-                ref_str = ""
-                val_str = ""
+                symbol_mark, ref_str, val_str = "", "", ""
                 
-            final_old_val = old_val if old_val.strip() else "-"
-            final_new_val = new_val if new_val.strip() else "-"
+            is_text_attr = ctype in ["value", "reference", "footprint", "description"]
+            styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
             
-            if final_old_val == "-" and final_new_val != "-":
-                styled_old = final_old_val
-                styled_new = f"[green]{final_new_val}[/green]"
-            elif final_old_val != "-" and final_new_val == "-":
-                styled_old = f"[red]{final_old_val}[/red]"
-                styled_new = f"[white]{final_new_val}[/white]"
-            else:
-                if ctype in ["value", "reference", "footprint", "description"]:
-                    diff_idx = 0
-                    min_len = min(len(final_old_val), len(final_new_val))
-                    while diff_idx < min_len and final_old_val[diff_idx] == final_new_val[diff_idx]:
-                        diff_idx += 1
-                    
-                    if diff_idx < len(final_new_val):
-                        styled_new = f"{final_new_val[:diff_idx]}[{COLOR_MODIFIED}]{final_new_val[diff_idx:]}[/{COLOR_MODIFIED}]"
-                        styled_old = final_old_val
-                    else:
-                        styled_new = final_new_val
-                        if diff_idx < len(final_old_val):
-                            styled_old = f"{final_old_val[:diff_idx]}[red]{final_old_val[diff_idx:]}[/red]"
-                        else:
-                            styled_old = final_old_val
-                else:
-                    styled_old = final_old_val
-                    styled_new = f"[{COLOR_MODIFIED}]{final_new_val}[/{COLOR_MODIFIED}]"
-            
-            table.add_row(
-                symbol_mark, 
-                ref_str, 
-                val_str, 
-                ctype, 
-                styled_old, 
-                styled_new
-            )
-            has_rows = True
+            raw_rows.append((symbol_mark, ref_str, val_str, ctype, styled_old, styled_new))
 
-    # Nur ausgeben, wenn nach der Filterung tatsächlich Einträge existieren
-    if has_rows:
-        console.print(table)
+    if raw_rows:
+        aligned_rows = _align_decimal_columns(raw_rows, [4, 5])
+        for r in aligned_rows:
+            table.add_row(*r)
+        _console.print(table)
 
 
-def format_subsheets(changes: dict, show_subsheet: bool) -> str:
+def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     if not show_subsheet:
-        return ""
-
-    console = Console()
+        return
 
     # Calculate metrics for the header
     added_count = changes.get("added_count", 0)
@@ -237,7 +264,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
     total_changes = added_count + removed_count + modified_count
 
     if total_changes == 0:
-        return ""
+        return
 
     # Print summary header
     metrics = []
@@ -255,7 +282,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
         f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
         f"{metrics_str}[grey50])[/grey50]"
     )
-    console.print(header_str)
+    _console.print(header_str)
 
     # Build the Rich Table with gray borders
     table = Table(box=SQUARE, border_style="grey50")
@@ -266,33 +293,17 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
-    has_rows = False
+    raw_rows = []
 
     # 1. Removed Subsheets
     for s in changes.get("removed", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        table.add_row(
-            "[red]-[/red]", 
-            f"[red]{s.sheetname}[/red]", 
-            f"{clean_file}", 
-            "removed",
-            "[red]old[/red]", 
-            "-"
-        )
-        has_rows = True
+        raw_rows.append(("[red]-[/red]", f"[red]{s.sheetname}[/red]", f"{clean_file}", "removed", "[red]old[/red]", "-"))
 
     # 2. Added Subsheets
     for s in changes.get("added", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        table.add_row(
-            "[green]+[/green]", 
-            f"[green]{s.sheetname}[/green]", 
-            f"{clean_file}", 
-            "added",
-            "-", 
-            "[green]new[/green]"
-        )
-        has_rows = True
+        raw_rows.append(("[green]+[/green]", f"[green]{s.sheetname}[/green]", f"{clean_file}", "added", "-", "[green]new[/green]"))
 
     # 3. Modified Subsheets
     for mod in changes.get("modified", []):
@@ -300,15 +311,12 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
         new = mod["new"]
         
         mod_list = []
-        
         if mod.get("name_changed"):
             mod_list.append(("name", str(old.sheetname), str(new.sheetname)))
         if mod.get("file_changed"):
-            old_file = str(old.sheetfile).replace(".kicad_sch", "")
-            new_file = str(new.sheetfile).replace(".kicad_sch", "")
-            mod_list.append(("file", old_file, new_file))
+            mod_list.append(("file", str(old.sheetfile).replace(".kicad_sch", ""), str(new.sheetfile).replace(".kicad_sch", "")))
         if mod.get("pos_changed"):
-            mod_list.append(("position", str(old.position).replace("(", "").replace(")", ""), str(new.position).replace("(", "").replace(")", "")))
+            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
         if mod.get("rot_changed"):
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
@@ -325,92 +333,53 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> str:
                 clean_new_file = new.sheetfile.replace(".kicad_sch", "")
                 file_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{clean_new_file}[/white]" if mod.get("file_changed") else f"{old.sheetfile.replace('.kicad_sch', '')}"
             else:
-                subsheet_mark = ""
-                name_str = ""
-                file_str = ""
+                subsheet_mark, name_str, file_str = "", "", ""
                 
-            final_old_val = old_val if old_val.strip() else "-"
-            final_new_val = new_val if new_val.strip() else "-"
+            is_text_attr = ctype in ["name", "file"]
+            styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
             
-            if final_old_val == "-" and final_new_val != "-":
-                styled_old = final_old_val
-                styled_new = f"[green]{final_new_val}[/green]"
-            elif final_old_val != "-" and final_new_val == "-":
-                styled_old = f"[red]{final_old_val}[/red]"
-                styled_new = f"[white]{final_new_val}[/white]"
-            else:
-                if ctype in ["name", "file"]:
-                    diff_idx = 0
-                    min_len = min(len(final_old_val), len(final_new_val))
-                    while diff_idx < min_len and final_old_val[diff_idx] == final_new_val[diff_idx]:
-                        diff_idx += 1
-                    
-                    if diff_idx < len(final_new_val):
-                        styled_new = f"{final_new_val[:diff_idx]}[{COLOR_MODIFIED}]{final_new_val[diff_idx:]}[/{COLOR_MODIFIED}]"
-                        styled_old = final_old_val
-                    else:
-                        styled_new = final_new_val
-                        if diff_idx < len(final_old_val):
-                            styled_old = f"{final_old_val[:diff_idx]}[red]{final_old_val[diff_idx:]}[/red]"
-                        else:
-                            styled_old = final_old_val
-                else:
-                    styled_old = final_old_val
-                    styled_new = f"[{COLOR_MODIFIED}]{final_new_val}[/{COLOR_MODIFIED}]"
-            
-            table.add_row(
-                subsheet_mark, 
-                name_str, 
-                file_str, 
-                ctype, 
-                styled_old, 
-                styled_new
-            )
-            has_rows = True
+            raw_rows.append((subsheet_mark, name_str, file_str, ctype, styled_old, styled_new))
 
-    if has_rows:
-        console.print(table)
+    if raw_rows:
+        aligned_rows = _align_decimal_columns(raw_rows, [4, 5])
+        for r in aligned_rows:
+            table.add_row(*r)
+        _console.print(table)
 
-def format_wires(changes: dict, display_setting: bool) -> str:
+
+def format_wires(changes: dict, display_setting: bool) -> None:
     if not changes or display_setting is None:
-        return ""
+        return
 
-    console = Console()
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     moved_count = changes.get("moved_count", 0)
     total_changes = added_count + removed_count + moved_count
 
     if total_changes == 0:
-        return ""
+        return
 
     # Print summary header
     header_str = (
-        f"[bold][white]WIRES[/white][/bold][grey50] ({added_count+removed_count+moved_count} Changed: [/grey50]"
+        f"[bold][white]WIRES[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
         f"[green]+{added_count}[/green] "
         f"[red]-{removed_count}[/red] "
         f"[{COLOR_MODIFIED}]~{moved_count}[/{COLOR_MODIFIED}][grey50])[/grey50]"
     )
-    console.print(header_str)
+    _console.print(header_str)
 
     # Return early if detailed view is collapsed
     if not display_setting:
-        return ""
+        return
 
-    # Build detailed wires table with '#' column
+    # Build detailed wires table
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]uuid[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
-    # Helper to clean brackets from position formats
-    def clean_coord(coord):
-        return str(coord).replace("(", "").replace(")", "")
-
-    # Helper to highlight only the modified parts (X or Y) of a coordinate tuple
     def format_coord_diff(old_c, new_c):
-        # Extract x and y components safely supporting properties or index access
         old_x = old_c.x if hasattr(old_c, "x") else old_c[0]
         old_y = old_c.y if hasattr(old_c, "y") else old_c[1]
         new_x = new_c.x if hasattr(new_c, "x") else new_c[0]
@@ -420,45 +389,43 @@ def format_wires(changes: dict, display_setting: bool) -> str:
         y_str = f"[{COLOR_MODIFIED}]{new_y}[/{COLOR_MODIFIED}]" if old_y != new_y else str(new_y)
         return f"{x_str}, {y_str}"
 
-    # 1. Removed Wires (Arrow stays white, old coordinates red)
+    raw_rows = []
+
+    # 1. Removed Wires
     for w in changes.get("removed", []):
-        st = clean_coord(w.start)
-        en = clean_coord(w.end)
-        table.add_row("[red]-[/red]", str(w.uuid), f"[red]{st}[/red] -> [red]{en}[/red]", "-")
+        st = _clean_coord(w.start)
+        en = _clean_coord(w.end)
+        raw_rows.append(("[red]-[/red]", str(w.uuid), f"[red]{st}[/red] -> [red]{en}[/red]", "-"))
 
-    # 2. Added Wires (Arrow stays white, new coordinates green)
+    # 2. Added Wires
     for w in changes.get("added", []):
-        st = clean_coord(w.start)
-        en = clean_coord(w.end)
-        table.add_row("[green]+[/green]", str(w.uuid), "-", f"[green]{st}[/green] -> [green]{en}[/green]")
+        st = _clean_coord(w.start)
+        en = _clean_coord(w.end)
+        raw_rows.append(("[green]+[/green]", str(w.uuid), "-", f"[green]{st}[/green] -> [green]{en}[/green]"))
 
-    # 3. Moved Wires (Only changed coordinate components styled on 'new' side)
+    # 3. Moved Wires
     for old_w, new_w in changes.get("moved", []):
-        old_st = clean_coord(old_w.start)
-        old_en = clean_coord(old_w.end)
+        old_st = _clean_coord(old_w.start)
+        old_en = _clean_coord(old_w.end)
         
-        # Compare and highlight components dynamically
         new_st = format_coord_diff(old_w.start, new_w.start)
         new_en = format_coord_diff(old_w.end, new_w.end)
         
-        arrow = " -> "
+        raw_rows.append((f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", str(old_w.uuid), f"{old_st} -> {old_en}", f"{new_st} -> {new_en}"))
 
-        old_str = f"{old_st}{arrow}{old_en}"
-        new_str = f"{new_st}{arrow}{new_en}"
+    if raw_rows:
+        aligned_rows = _align_decimal_columns(raw_rows, [2, 3])
+        for r in aligned_rows:
+            table.add_row(*r)
 
-        table.add_row(f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", str(old_w.uuid), old_str, new_str)
+    _console.print(table)
 
-    console.print(table)
 
-def format_title(changes: dict, display_setting: bool) -> str:
+def format_title(changes: dict, display_setting: bool) -> None:
     if not changes or display_setting is None:
-        return ""
+        return
 
-    console = Console()
-    
-    # ----------------------------------------------------------------
-    # Robust Normalization Layer (Handles both old Tuple and new Dict formats)
-    # ----------------------------------------------------------------
+    # Robust Normalization Layer
     normalized_changes = {}
     labels = {"title": "title", "company": "company", "date": "date", "revision": "rev"}
     
@@ -470,9 +437,7 @@ def format_title(changes: dict, display_setting: bool) -> str:
             elif isinstance(val, (tuple, list)) and len(val) == 2:
                 old_val = str(val[0]) if val[0] is not None else ""
                 new_val = str(val[1]) if val[1] is not None else ""
-                if not old_val and new_val: status = "added"
-                elif old_val and not new_val: status = "removed"
-                else: status = "modified"
+                status = "added" if not old_val and new_val else "removed" if old_val and not new_val else "modified"
                 normalized_changes[attr] = {"status": status, "old": old_val, "new": new_val}
 
     if "comments" in changes:
@@ -481,10 +446,7 @@ def format_title(changes: dict, display_setting: bool) -> str:
             normalized_changes["comments"] = c_data
         elif isinstance(c_data, (tuple, list)) and len(c_data) == 2:
             old_comments, new_comments = c_data
-            def get_comment_data(item):
-                if isinstance(item, (tuple, list)) and len(item) >= 2:
-                    return str(item[0]), str(item[1])
-                return str(item), str(item)
+            get_comment_data = lambda item: (str(item[0]), str(item[1])) if isinstance(item, (tuple, list)) and len(item) >= 2 else (str(item), str(item))
             
             old_comm_map = {get_comment_data(c)[0]: get_comment_data(c)[1] for c in (old_comments or [])}
             new_comm_map = {get_comment_data(c)[0]: get_comment_data(c)[1] for c in (new_comments or [])}
@@ -492,8 +454,7 @@ def format_title(changes: dict, display_setting: bool) -> str:
             comment_changes = []
             added_c, removed_c, mod_c = 0, 0, 0
             
-            all_keys = set(old_comm_map.keys()) | set(new_comm_map.keys())
-            for k in all_keys:
+            for k in set(old_comm_map.keys()) | set(new_comm_map.keys()):
                 if k in new_comm_map and k not in old_comm_map:
                     added_c += 1
                     comment_changes.append({"status": "added", "old": "", "new": new_comm_map[k]})
@@ -506,15 +467,10 @@ def format_title(changes: dict, display_setting: bool) -> str:
             
             if comment_changes:
                 normalized_changes["comments"] = {
-                    "added_count": added_c,
-                    "removed_count": removed_c,
-                    "modified_count": mod_c,
-                    "list": comment_changes
+                    "added_count": added_c, "removed_count": removed_c, "modified_count": mod_c, "list": comment_changes
                 }
 
-    # ----------------------------------------------------------------
     # Header Generation
-    # ----------------------------------------------------------------
     items = []
     for attr in ["title", "company", "date", "revision"]:
         if attr in normalized_changes:
@@ -529,18 +485,16 @@ def format_title(changes: dict, display_setting: bool) -> str:
         items.append(f"[grey50]comments:[/grey50] [green]+{c_data['added_count']}[/green] [red]-{c_data['removed_count']}[/red] [{COLOR_MODIFIED}]~{c_data['modified_count']}[/{COLOR_MODIFIED}]")
 
     if not items:
-        return ""
+        return
 
     header_str = f"[bold][white]TITLE[/white][/bold][grey50] ([/grey50]{'[grey50], [/grey50]'.join(items)}[grey50])[/grey50]"
-    console.print(header_str)
+    _console.print(header_str)
 
     # Return early if detailed view is collapsed
     if not display_setting:
-        return ""
+        return
 
-    # ----------------------------------------------------------------
     # Build Detailed Table
-    # ----------------------------------------------------------------
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]properties[/grey50]")
@@ -549,41 +503,22 @@ def format_title(changes: dict, display_setting: bool) -> str:
 
     status_marks = {"added": "[green]+[/green]", "removed": "[red]-[/red]", "modified": f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"}
 
-    def add_diff_row(status, attr_name, old_val, new_val):
-        mark = status_marks.get(status, f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]")
-        final_old = old_val if old_val.strip() else "-"
-        final_new = new_val if new_val.strip() else "-"
-        
-        if final_old == "-" and final_new != "-":
-            styled_old = final_old
-            styled_new = f"[green]{final_new}[/green]"
-        elif final_old != "-" and final_new == "-":
-            styled_old = f"[red]{final_old}[/red]"
-            styled_new = "-"
-        else:
-            diff_idx = 0
-            min_len = min(len(final_old), len(final_new))
-            while diff_idx < min_len and final_old[diff_idx] == final_new[diff_idx]:
-                diff_idx += 1
-            
-            if diff_idx < len(final_new):
-                styled_new = f"{final_new[:diff_idx]}[{COLOR_MODIFIED}]{final_new[diff_idx:]}[/{COLOR_MODIFIED}]"
-                styled_old = final_old
-            else:
-                styled_new = final_new
-                if diff_idx < len(final_old):
-                    styled_old = f"{final_old[:diff_idx]}[red]{final_old[diff_idx:]}[/red]"
-                else:
-                    styled_old = final_old
-                    
-        table.add_row(mark, attr_name, styled_old, styled_new)
+    raw_rows = []
 
     for attr in ["title", "company", "date", "revision"]:
         if attr in normalized_changes:
-            add_diff_row(normalized_changes[attr]["status"], labels[attr], normalized_changes[attr]["old"], normalized_changes[attr]["new"])
+            node = normalized_changes[attr]
+            styled_old, styled_new = _style_diff_text(node["old"], node["new"], char_diff=True)
+            raw_rows.append((status_marks.get(node["status"], "~"), labels[attr], styled_old, styled_new))
             
     if "comments" in normalized_changes:
         for c in normalized_changes["comments"]["list"]:
-            add_diff_row(c["status"], "comment", c["old"], c["new"])
+            styled_old, styled_new = _style_diff_text(c["old"], c["new"], char_diff=True)
+            raw_rows.append((status_marks.get(c["status"], "~"), "comment", styled_old, styled_new))
 
-    console.print(table)
+    if raw_rows:
+        aligned_rows = _align_decimal_columns(raw_rows, [2, 3])
+        for r in aligned_rows:
+            table.add_row(*r)
+
+    _console.print(table)

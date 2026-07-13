@@ -56,25 +56,21 @@ class SchemaDisplaySetting:
         title: bool,
         symbol: bool,
         subsheet: bool,
-        #filter symbols:
-        value: bool,
-        reference: bool,
-        position: bool,
-        rotation: bool,
-        footprint: bool,
-        description: bool,
-        dnp: bool,
-        in_bom: bool,
-        on_board: bool,
-        added_sym:bool,
-        removed_sym:bool
+        # when this is true it gives a computer readable text output for piping into other tools
+        raw: bool, 
+
+        #filter symbols: IGNORE
+        value: bool, reference: bool, position: bool, rotation: bool, footprint: bool, description: bool, 
+        dnp: bool, in_bom: bool, on_board: bool, added_sym:bool, removed_sym:bool
         ):
 
         self.wire = wire
         self.symbol = symbol
         self.title = title
         self.subsheet = subsheet
+        self.raw = raw
         
+        # filter // IGNORE
         self.value = value
         self.reference = reference
         self.position = position
