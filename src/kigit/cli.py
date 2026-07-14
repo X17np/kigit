@@ -12,7 +12,21 @@ def main():
     parser.add_argument("c2", type=str, help="Optional. Identifier of the second commit.", default=None, nargs="?")
     parser.add_argument("--file", type=str, help="Optional, will choose file in working directory if not specified. Name of the file to compare without extension. (example.kicad_sch -> example)")
     parser.add_argument("-e", action="store_true", help="Optional. Uses KiCad CLI to perform an ERC on the local file. Report saved to <filename>-erc.rpt")
-    parser.add_argument("--details", type=str, default="WyDtS", help="Optional. Select what details to show. Options are wires (w), symbols (y), symbol details (d), titles (t) and schemas (s). Each has three options: Uppercase (Full detail), Lowercase (Collapsed detail) and missing (No detail). Default is WyDtS. Order doesn't matter.")
+    
+    group_w = parser.add_mutually_exclusive_group()
+    group_w.add_argument("-w", "--wires", dest="w", action="store_false", default=None, help="Show collapsed details for wires.")
+    group_w.add_argument("-W", "--Wires", dest="w", action="store_true", default=None, help="Show full details for wires.")
+
+    group_s = parser.add_mutually_exclusive_group()
+    group_s.add_argument("-s", "--symbols", dest="s", action="store_false", default=None, help="Show collapsed details for symbols.")
+    group_s.add_argument("-S", "--Symbols", dest="s", action="store_true", default=None, help="Show full details for symbols.")
+
+    group_t = parser.add_mutually_exclusive_group()
+    group_t.add_argument("-t", "--titles", dest="t", action="store_false", default=None, help="Show collapsed details for titles.")
+    group_t.add_argument("-T", "--Titles", dest="t", action="store_true", default=None, help="Show full details for titles.")
+
+    parser.add_argument("-v", "--verbose", action="store_true", help="Show exhaustive details.")
+    parser.add_argument("-r", "--raw", action="store_true", help="Gives raw output without any formatting.")
     args = parser.parse_args()
 
     file = args.file
@@ -21,7 +35,7 @@ def main():
         file = findfile()
 
     if file is not None:
-        flags = parse_detail_flags(args.details)
+        flags = parse_detail_flags(args)
 
         Compare_Schema.compare_commits(args.c1, args.c2, file, flags)
         if args.e:
