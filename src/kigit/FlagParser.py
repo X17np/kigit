@@ -9,25 +9,27 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
     """
     
     if arguments.verbose == True:
-        verbose = True
+        not_verbose = None
     else:
-        verbose = None
+        not_verbose = True
 
     return SchemaDisplaySetting(
+        raw = arguments.raw,
         wire = arguments.w,
         title = arguments.t,
         symbol = arguments.s,
-        subsheet = verbose,
-        value = verbose,
-        reference = verbose,
-        position = verbose,
-        rotation = verbose,
-        footprint = verbose,
-        description = verbose,
-        dnp = verbose,
-        in_bom = verbose,
-        on_board = verbose,
-        added_sym = verbose,
-        removed_sym = verbose,
-        raw = arguments.raw
+
+        subsheet = not_verbose, # Das braucht auch eine flag wie symbol 
+        
+        value = not_verbose,
+        reference = not_verbose,
+        position = not_verbose,
+        rotation = not_verbose,
+        footprint = not_verbose,
+        description = not_verbose,
+        dnp = not_verbose,
+        in_bom = not_verbose,
+        on_board = not_verbose,
+        added_sym = not_verbose,
+        removed_sym = not_verbose
     )
