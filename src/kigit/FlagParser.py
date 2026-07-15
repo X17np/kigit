@@ -8,15 +8,10 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
     Missing   -> None (No detail)
     """
     
-    if arguments.v == True:
+    if arguments.verbose == True:
         verbose = True
     else:
         verbose = None
-    
-    if arguments.r == True:
-        rawbool = True
-    else:
-        rawbool = False
 
     return SchemaDisplaySetting(
         wire = arguments.w,
@@ -34,5 +29,5 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         on_board = verbose,
         added_sym = verbose,
         removed_sym = verbose,
-        raw = rawbool
+        raw = arguments.raw
     )
