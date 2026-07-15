@@ -183,28 +183,6 @@ def read_subsheet_size(subsheet_tokens):
     raise ValueError("Subsheet is missing a valid size.")
 
 
-def read_subsheet_rotation(subsheet_tokens):
-    """
-    Find and return the rotation of a subsheet.
-
-    KiCad sheets usually store position and rotation like:
-    ( at x y rotation )
-    """
-    index = 0
-
-    while index < len(subsheet_tokens) - 5:
-        if (
-            subsheet_tokens[index] == "("
-            and subsheet_tokens[index + 1] == "at"
-            and subsheet_tokens[index + 5] == ")"
-        ):
-            return float(subsheet_tokens[index + 4])
-
-        index += 1
-
-    raise ValueError("Subsheet is missing a valid rotation.")
-
-
 def read_subsheet_uuid(subsheet_tokens):
     """
     Find and return the UUID of a subsheet.

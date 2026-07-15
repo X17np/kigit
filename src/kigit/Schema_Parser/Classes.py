@@ -38,12 +38,12 @@ class TitleBlock:
         self.comments = comments if comments is not None else []
 
 class Subsheet:
-    def __init__(self, uuid: str, sheetname: str, sheetfile: str, position: tuple, rotation: float):
+    def __init__(self, uuid: str, sheetname: str, sheetfile: str, position: tuple, size: tuple):
         self.uuid = uuid
         self.sheetname = sheetname
         self.sheetfile = sheetfile
         self.position = position
-        self.rotation = rotation
+        self.size = size
     
 
 class SchemaDisplaySetting:
