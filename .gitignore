@@ -23,3 +23,6 @@ pip-wheel-metadata/
 # Testing
 temp/
 *-erc.rpt
+
+# Coding
+chat.txt
