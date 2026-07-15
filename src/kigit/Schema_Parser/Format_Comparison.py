@@ -259,7 +259,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     name_changes = changes.get("name_changes", 0)
     file_changes = changes.get("file_changes", 0)
     pos_changes = changes.get("position_changes", 0)
-    rot_changes = changes.get("rotation_changes", 0)
+    size_changes = changes.get("size_changes", 0)
     
     total_changes = added_count + removed_count + modified_count
 
@@ -271,7 +271,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     if name_changes > 0: metrics.append(f"{name_changes} name")
     if file_changes > 0: metrics.append(f"{file_changes} file")
     if pos_changes > 0: metrics.append(f"{pos_changes} pos")
-    if rot_changes > 0: metrics.append(f"{rot_changes} rot")
+    if size_changes > 0: metrics.append(f"{size_changes} size")
     
     metrics_str = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
     
@@ -312,39 +312,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         
         mod_list = []
         if mod.get("name_changed"):
-            mod_list.append(("name", str(old.sheetname), str(new.sheetname)))
-        if mod.get("file_changed"):
-            mod_list.append(("file", str(old.sheetfile).replace(".kicad_sch", ""), str(new.sheetfile).replace(".kicad_sch", "")))
-        if mod.get("pos_changed"):
-            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
-        if mod.get("rot_changed"):
-            old_rot = str(old.rotation)
-            new_rot = str(new.rotation)
-            mod_list.append(("rotation", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
-
-        if not mod_list:
-            continue
-
-        # Add rows for each changed attribute
-        for i, (ctype, old_val, new_val) in enumerate(mod_list):
-            if i == 0:
-                subsheet_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
-                name_str = f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("name_changed") else f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}]"
-                clean_new_file = new.sheetfile.replace(".kicad_sch", "")
-                file_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{clean_new_file}[/white]" if mod.get("file_changed") else f"{old.sheetfile.replace('.kicad_sch', '')}"
-            else:
-                subsheet_mark, name_str, file_str = "", "", ""
-                
-            is_text_attr = ctype in ["name", "file"]
-            styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
-            
-            raw_rows.append((subsheet_mark, name_str, file_str, ctype, styled_old, styled_new))
-
-    if raw_rows:
-        aligned_rows = _align_decimal_columns(raw_rows, [4, 5])
-        for r in aligned_rows:
-            table.add_row(*r)
-        _console.print(table)
+            mod_list
 
 
 def format_wires(changes: dict, display_setting: bool) -> None:
