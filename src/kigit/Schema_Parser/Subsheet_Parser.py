@@ -75,15 +75,15 @@ def create_subsheet(subsheet_tokens):
     - the subsheet sheetname
     - the subsheet sheetfile
     - the subsheet position
-    - the subsheet rotation
+    - the subsheet size
     """
     uuid = read_subsheet_uuid(subsheet_tokens)
     sheetname = read_subsheet_sheetname(subsheet_tokens)
     sheetfile = read_subsheet_sheetfile(subsheet_tokens)
     position = read_subsheet_position(subsheet_tokens)
-    rotation = read_subsheet_rotation(subsheet_tokens)
+    size = read_subsheet_size(subsheet_tokens)
 
-    return classes.Subsheet(uuid, sheetname, sheetfile, position, rotation)
+    return classes.Subsheet(uuid, sheetname, sheetfile, position, size)
 
 
 def read_property_value(subsheet_tokens, property_name):
@@ -157,6 +157,30 @@ def read_subsheet_position(subsheet_tokens):
         index += 1
 
     raise ValueError("Subsheet is missing a valid position.")
+
+
+def read_subsheet_size(subsheet_tokens):
+    """
+    Find and return the size of a subsheet.
+
+    KiCad sheets usually store size like:
+    ( size width height )
+    """
+    index = 0
+
+    while index < len(subsheet_tokens) - 4:
+        if (
+            subsheet_tokens[index] == "("
+            and subsheet_tokens[index + 1] == "size"
+            and subsheet_tokens[index + 4] == ")"
+        ):
+            width = float(subsheet_tokens[index + 2])
+            height = float(subsheet_tokens[index + 3])
+            return (width, height)
+
+        index += 1
+
+    raise ValueError("Subsheet is missing a valid size.")
 
 
 def read_subsheet_rotation(subsheet_tokens):
