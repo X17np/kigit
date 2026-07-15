@@ -48,16 +48,36 @@ def _style_diff_text(old_val: str, new_val: str, char_diff: bool = True) -> tupl
     
     return final_old, f"[{COLOR_MODIFIED}]{final_new}[/{COLOR_MODIFIED}]"
 
-def _align_decimal_columns(rows: list, col_indices: list) -> list:
+def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, col_indices: list) -> list:
     import re
     updated_rows = [list(r) for r in rows]
-    for col_idx in col_indices:
-        tokenized_all = []
-        max_pre = {}
-        
-        # Phase 1: Tokenize and find maximum pre-decimal lengths per number index
-        for r in updated_rows:
+    
+    # Filter rows based on the allowed attributes scope
+    target_row_indices = []
+    for i, r in enumerate(updated_rows):
+        if attr_col_idx >= 0 and str(r[attr_col_idx]) in allowed_attrs:
+            target_row_indices.append(i)
+            
+    if not target_row_indices:
+        return updated_rows
+
+    tokenized_all = []
+    max_pre = {}
+    max_post = {}
+    has_dot = {}
+    
+    # Phase 1: Tokenize and find maximum pre-decimal and post-decimal lengths per number index
+    for row_idx in target_row_indices:
+        r = updated_rows[row_idx]
+        row_tokens = {}
+        for col_idx in col_indices:
             s = str(r[col_idx])
+            
+            # Skip alignment for swapped size coordinates
+            if "swapped" in s.lower():
+                row_tokens[col_idx] = [('text', s)]
+                continue
+
             parts = re.split(r'(\[[^\]]*\])', s)
             tokens = []
             num_idx = 0
@@ -65,32 +85,69 @@ def _align_decimal_columns(rows: list, col_indices: list) -> list:
                 if part.startswith('[') and part.endswith(']'):
                     tokens.append(('tag', part))
                 else:
-                    sub_parts = re.split(r'(\d+(?:\.\d+)?)', part)
+                    # Match numbers (including optional negative signs and decimals)
+                    sub_parts = re.split(r'(-?\d+(?:\.\d+)?)', part)
                     for sub in sub_parts:
-                        if sub and re.match(r'^\d+(?:\.\d+)?$', sub):
-                            pre = sub.split('.')[0]
+                        if sub and re.match(r'^-?\d+(?:\.\d+)?$', sub):
+                            is_negative = sub.startswith('-')
+                            num_str = sub[1:] if is_negative else sub
+                            
+                            if '.' in num_str:
+                                pre, post = num_str.split('.')
+                                has_dot[num_idx] = True
+                            else:
+                                pre, post = num_str, None
+                                
+                            pre_len = len(pre) + (1 if is_negative else 0)
+                            
                             if num_idx not in max_pre:
                                 max_pre[num_idx] = 0
-                            max_pre[num_idx] = max(max_pre[num_idx], len(pre))
+                                max_post[num_idx] = 0
+                                has_dot[num_idx] = has_dot.get(num_idx, False)
+                                
+                            max_pre[num_idx] = max(max_pre[num_idx], pre_len)
+                            if post is not None:
+                                max_post[num_idx] = max(max_post[num_idx], len(post))
+                            
                             tokens.append(('num', sub, num_idx))
                             num_idx += 1
                         elif sub:
                             tokens.append(('text', sub))
-            tokenized_all.append(tokens)
-            
-        # Phase 2: Pad numbers dynamically based on calculated max lengths
-        for i, tokens in enumerate(tokenized_all):
+            row_tokens[col_idx] = tokens
+        tokenized_all.append((row_idx, row_tokens))
+        
+    # Phase 2: Pad numbers dynamically (pre- and post-decimal) without shifting subsequent layout
+    for row_idx, row_tokens in tokenized_all:
+        for col_idx, tokens in row_tokens.items():
             res = []
             for t in tokens:
                 if t[0] == 'num':
                     val = t[1]
                     idx = t[2]
-                    pre = val.split('.')[0]
-                    padding = ' ' * (max_pre[idx] - len(pre))
-                    res.append(padding + val)
+                    is_negative = val.startswith('-')
+                    num_str = val[1:] if is_negative else val
+                    
+                    if '.' in num_str:
+                        pre_raw, post_raw = num_str.split('.')
+                    else:
+                        pre_raw, post_raw = num_str, None
+                        
+                    pre_full = ('-' if is_negative else '') + pre_raw
+                    pad_pre = ' ' * (max_pre[idx] - len(pre_full))
+                    
+                    if has_dot.get(idx, False):
+                        if post_raw is not None:
+                            pad_post = ' ' * (max_post[idx] - len(post_raw))
+                            res.append(pad_pre + pre_full + '.' + post_raw + pad_post)
+                        else:
+                            # Use an invisible space for the virtual decimal point for integers
+                            pad_post = ' ' * max_post[idx]
+                            res.append(pad_pre + pre_full + ' ' + pad_post)
+                    else:
+                        res.append(pad_pre + pre_full)
                 else:
                     res.append(t[1])
-            updated_rows[i][col_idx] = "".join(res)
+            updated_rows[row_idx][col_idx] = "".join(res)
             
     return updated_rows
 
@@ -190,9 +247,9 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     # Build the Rich Table with gray borders
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", width=3, justify="center")
-    table.add_column("[grey50]Ref[/grey50]")
-    table.add_column("[grey50]Value[/grey50]")
-    table.add_column("[grey50]Change[/grey50]")
+    table.add_column("[grey50]ref[/grey50]")
+    table.add_column("[grey50]value[/grey50]")
+    table.add_column("[grey50]change[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
@@ -253,14 +310,14 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
             raw_rows.append((symbol_mark, ref_str, val_str, ctype, styled_old, styled_new))
 
     if raw_rows:
-        aligned_rows = _align_decimal_columns(raw_rows, [4, 5])
+        aligned_rows = _align_decimal_columns(raw_rows, 3, {"position", "rotation"}, [4, 5])
         for r in aligned_rows:
             table.add_row(*r)
         _console.print(table)
 
 
 def format_subsheets(changes: dict, show_subsheet: bool) -> None:
-    if not show_subsheet:
+    if show_subsheet is None:
         return
 
     # Calculate metrics for the header
@@ -296,12 +353,16 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     )
     _console.print(header_str)
 
+    # Return early if detailed view is collapsed
+    if not show_subsheet:
+        return
+
     # Build the Rich Table with gray borders
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", width=3, justify="center")
-    table.add_column("[grey50]Name[/grey50]")
-    table.add_column("[grey50]File[/grey50]")
-    table.add_column("[grey50]Change[/grey50]")
+    table.add_column("[grey50]name[/grey50]")
+    table.add_column("[grey50]file[/grey50]")
+    table.add_column("[grey50]change[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
@@ -323,8 +384,59 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         new = mod["new"]
         
         mod_list = []
-        if mod.get("name_changed"):
-            mod_list
+        if mod.get("name_changed"): 
+            mod_list.append(("name", str(old.sheetname), str(new.sheetname)))
+        if mod.get("file_changed"): 
+            mod_list.append(("file", str(old.sheetfile).replace(".kicad_sch", ""), str(new.sheetfile).replace(".kicad_sch", "")))
+        if mod.get("pos_changed"): 
+            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
+        if mod.get("size_changed"): 
+            # Robuste X/Y-Extraktion zur Erkennung vertauschter Größen
+            old_sz = old.size
+            new_sz = new.size
+            
+            old_x = old_sz.x if hasattr(old_sz, "x") else old_sz.width if hasattr(old_sz, "width") else old_sz[0]
+            old_y = old_sz.y if hasattr(old_sz, "y") else old_sz.height if hasattr(old_sz, "height") else old_sz[1]
+            
+            new_x = new_sz.x if hasattr(new_sz, "x") else new_sz.width if hasattr(new_sz, "width") else new_sz[0]
+            new_y = new_sz.y if hasattr(new_sz, "y") else new_sz.height if hasattr(new_sz, "height") else new_sz[1]
+            
+            if old_x == new_y and old_y == new_x and old_x != old_y:
+                mod_list.append(("size_swapped", _clean_coord(old.size), "swapped"))
+            else:
+                mod_list.append(("size", _clean_coord(old.size), _clean_coord(new.size)))
+
+        if not mod_list:
+            continue
+
+        # Add rows for each changed attribute
+        for i, (ctype, old_val, new_val) in enumerate(mod_list):
+            if i == 0:
+                subsheet_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
+                name_str = f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("name_changed") else f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}]"
+                old_file_clean = old.sheetfile.replace(".kicad_sch", "")
+                new_file_clean = new.sheetfile.replace(".kicad_sch", "")
+                file_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{new_file_clean}[/white]" if mod.get("file_changed") else f"{old_file_clean}"
+            else:
+                subsheet_mark, name_str, file_str = "", "", ""
+                
+            is_text_attr = ctype in ["name", "file"]
+            
+            if ctype == "size_swapped":
+                styled_old = old_val
+                styled_new = f"[{COLOR_MODIFIED}]swapped[/{COLOR_MODIFIED}]"
+                display_ctype = "size"
+            else:
+                styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
+                display_ctype = ctype
+            
+            raw_rows.append((subsheet_mark, name_str, file_str, display_ctype, styled_old, styled_new))
+
+    if raw_rows:
+        aligned_rows = _align_decimal_columns(raw_rows, 3, {"position", "size"}, [4, 5])
+        for r in aligned_rows:
+            table.add_row(*r)
+        _console.print(table)
 
 
 def format_wires(changes: dict, display_setting: bool) -> None:
@@ -356,6 +468,7 @@ def format_wires(changes: dict, display_setting: bool) -> None:
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]uuid[/grey50]")
+    table.add_column("[grey50]change[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
@@ -371,30 +484,61 @@ def format_wires(changes: dict, display_setting: bool) -> None:
 
     raw_rows = []
 
-    # 1. Removed Wires
+    # 1. Removed Wires (kompakt einzeilig)
     for w in changes.get("removed", []):
         st = _clean_coord(w.start)
         en = _clean_coord(w.end)
-        raw_rows.append(("[red]-[/red]", str(w.uuid), f"[red]{st}[/red] -> [red]{en}[/red]", "-"))
+        raw_rows.append(("[red]-[/red]", str(w.uuid), "removed", f"[red]{st}[/red] -> [red]{en}[/red]", ""))
 
-    # 2. Added Wires
+    # 2. Added Wires (kompakt einzeilig)
     for w in changes.get("added", []):
         st = _clean_coord(w.start)
         en = _clean_coord(w.end)
-        raw_rows.append(("[green]+[/green]", str(w.uuid), "-", f"[green]{st}[/green] -> [green]{en}[/green]"))
+        raw_rows.append(("[green]+[/green]", str(w.uuid), "added", "", f"[green]{st}[/green] -> [green]{en}[/green]"))
 
-    # 3. Moved Wires
+    # 3. Moved/Modified Wires (granular, zeilenbasiert aufgeteilt)
     for old_w, new_w in changes.get("moved", []):
-        old_st = _clean_coord(old_w.start)
-        old_en = _clean_coord(old_w.end)
-        
-        new_st = format_coord_diff(old_w.start, new_w.start)
-        new_en = format_coord_diff(old_w.end, new_w.end)
-        
-        raw_rows.append((f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", str(old_w.uuid), f"{old_st} -> {old_en}", f"{new_st} -> {new_en}"))
+        old_st_coord = old_w.start
+        new_st_coord = new_w.start
+        old_en_coord = old_w.end
+        new_en_coord = new_w.end
+
+        # Helper zur exakten Prüfung der Geometrie
+        def coords_equal(c1, c2):
+            x1 = c1.x if hasattr(c1, "x") else c1[0]
+            y1 = c1.y if hasattr(c1, "y") else c1[1]
+            x2 = c2.x if hasattr(c2, "x") else c2[0]
+            y2 = c2.y if hasattr(c2, "y") else c2[1]
+            return x1 == x2 and y1 == y2
+
+        start_changed = not coords_equal(old_st_coord, new_st_coord)
+        end_changed = not coords_equal(old_en_coord, new_en_coord)
+
+        if start_changed:
+            old_st_str = _clean_coord(old_st_coord)
+            new_st_str = format_coord_diff(old_st_coord, new_st_coord)
+            raw_rows.append((
+                f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", 
+                str(old_w.uuid), 
+                "start", 
+                old_st_str, 
+                new_st_str
+            ))
+
+        if end_changed:
+            old_en_str = _clean_coord(old_en_coord)
+            new_en_str = format_coord_diff(old_en_coord, new_en_coord)
+            raw_rows.append((
+                f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", 
+                str(old_w.uuid), 
+                "end", 
+                old_en_str, 
+                new_en_str
+            ))
 
     if raw_rows:
-        aligned_rows = _align_decimal_columns(raw_rows, [2, 3])
+        # Die Spalten 'old' und 'new' befinden sich nun an Index 3 und 4
+        aligned_rows = _align_decimal_columns(raw_rows, 2, {"start", "end"}, [3, 4])
         for r in aligned_rows:
             table.add_row(*r)
 
@@ -477,7 +621,7 @@ def format_title(changes: dict, display_setting: bool) -> None:
     # Build Detailed Table
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
-    table.add_column("[grey50]properties[/grey50]")
+    table.add_column("[grey50]property[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
@@ -497,11 +641,16 @@ def format_title(changes: dict, display_setting: bool) -> None:
             raw_rows.append((status_marks.get(c["status"], "~"), "comment", styled_old, styled_new))
 
     if raw_rows:
-        aligned_rows = _align_decimal_columns(raw_rows, [2, 3])
-        for r in aligned_rows:
+        for r in raw_rows:
             table.add_row(*r)
 
     _console.print(table)
+
+
+
+
+
+##           --- --- ---  RAW  --- --- --- 
 
 
 
