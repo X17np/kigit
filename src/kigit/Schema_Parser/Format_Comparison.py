@@ -1,3 +1,5 @@
+import os
+import re
 from .Classes import SchemaDisplaySetting
 from rich.console import Console
 from rich.table import Table
@@ -7,13 +9,52 @@ from rich.markup import escape
 # Zentrale Farbvariable für Modifikationen (Standard: "gold3" / Braun)
 COLOR_MODIFIED = "yellow"
 
-# Globale Console-Instanz, um mehrfache Instanziierungen zu vermeiden
-_console = Console()
+# Globale Console-Instanz auf max. 80 Zeichen Breite fixieren
+_console = Console(width=80)
 
+
+
+
+def _get_visual_len(text: str) -> int:
+    """Berechnet die tatsächliche sichtbare Länge eines Strings im Terminal ohne Rich-Markup-Tags."""
+    return len(re.sub(r'\[.*?\]', '', text))
 
 def _clean_coord(coord) -> str:
     """Entfernt Klammern aus Koordinaten-Formaten."""
     return str(coord).replace("(", "").replace(")", "")
+
+
+def _truncate_text(text: str, max_len: int) -> str:
+    """Kürzt einen Text auf max_len und hängt ... an, falls er zu lang ist."""
+    if len(text) <= max_len:
+        return text
+    return text[:max_len - 3] + "..."
+
+
+def _truncate_path(path: str, max_len: int) -> str:
+    """
+    Kürzt einen Pfad von links Ordner für Ordner. 
+    Der Dateiname bleibt immer vollständig erhalten (sofern er unter max_len liegt).
+    """
+    if len(path) <= max_len:
+        return path
+
+    directory, filename = os.path.split(path)
+    if not directory:
+        return _truncate_text(filename, max_len)
+
+    parts = directory.split(os.sep)
+    # Entferne sukzessive Ordner von links
+    while parts and len(os.sep.join(parts) + os.sep + filename) > max_len - 4:  # -4 für ".../"
+        parts.pop(0)
+
+    if parts:
+        return "..." + os.sep + os.sep.join(parts) + os.sep + filename
+    else:
+        # Wenn selbst der Dateiname zu lang ist, kürze ihn wie verlangt hässlich-frei am Ende
+        if len(filename) > max_len - 3:
+            return "..." + filename[-(max_len - 3):]
+        return "..." + os.sep + filename
 
 
 def _style_diff_text(old_val: str, new_val: str, char_diff: bool = True) -> tuple[str, str]:
@@ -46,6 +87,7 @@ def _style_diff_text(old_val: str, new_val: str, char_diff: bool = True) -> tupl
         return styled_old, styled_new
     
     return final_old, f"[{COLOR_MODIFIED}]{final_new}[/{COLOR_MODIFIED}]"
+
 
 def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, col_indices: list) -> list:
     import re
@@ -172,6 +214,7 @@ def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, co
             
     return updated_rows
 
+
 def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes, subsheets_changes, wires_changes, title_changes, display_settings) -> None:
     has_symbol_changes = (symbols_changes.get("added_count", 0) + symbols_changes.get("removed_count", 0) + len(symbols_changes.get("modified", []))) > 0
     has_subsheet_changes = (subsheets_changes.get("added_count", 0) + subsheets_changes.get("removed_count", 0) + len(subsheets_changes.get("modified", []))) > 0
@@ -201,7 +244,13 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
     label1_safe = escape(commit_label1)
     label2_safe = escape(commit_label2)
     
-    full_header_text = f"[white]{schema_name}[/white]   [grey50]{label1_safe} (old) -> {label2_safe} (new)[/grey50]"
+    # Pfad dynamisch von links kürzen, damit alles inkl. Commits in 80 Zeichen passt (abzüglich Rahmen & Whitespaces)
+    # 80 Zeichen gesamt - ca. 4 Zeichen für Rahmen/Leerzeichen - Länge der Commit-Labels
+    available_space = 80 - 10 - len(label1_safe) - len(label2_safe)
+    schema_name_truncated = _truncate_path(schema_name, max(available_space, 15))
+    
+    full_header_text = f"[white]{schema_name_truncated}[/white]   [grey50]{label1_safe} (old) -> {label2_safe} (new)[/grey50]"
+    # Falls das gesamte Markup noch über 80 gerutscht ist (aufgrund Format-Tags), schneidet Rich im Terminal automatisch um.
     header_table.add_row(full_header_text)
     _console.print(header_table)
 
@@ -216,7 +265,6 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     if display_settings is None:
         return
 
-    # Calculate metrics for the header
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     modified_count = len(changes.get("modified", []))
@@ -249,18 +297,26 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     if desc_changes > 0: metrics.append(f"{desc_changes} desc")
     if attr_changes > 0: metrics.append(f"{attr_changes} status")
     
-    metrics_str = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
+    metrics_str = f" | {', '.join(metrics)}" if metrics else ""
+    header_raw = f"SYMBOLS ({total_changes} Changed: +{added_count} -{removed_count} ~{modified_count}{metrics_str})"
     
+    # Kurzzusammenfassung auf maximal 80 Zeichen kürzen
+    if len(header_raw) > 80:
+        allowed_metrics_len = 80 - len(f"SYMBOLS ({total_changes} Changed: +{added_count} -{removed_count} ~{modified_count} | )")
+        truncated_metrics = _truncate_text(', '.join(metrics), max(allowed_metrics_len, 5))
+        metrics_str_trunc = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{truncated_metrics}[/{COLOR_MODIFIED}]"
+    else:
+        metrics_str_trunc = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
+
     header_str = (
         f"[bold][white]SYMBOLS[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
         f"[green]+{added_count}[/green] "
         f"[red]-{removed_count}[/red] "
         f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
-        f"{metrics_str}[grey50])[/grey50]"
+        f"{metrics_str_trunc}[grey50])[/grey50]"
     )
     _console.print(header_str)
 
-    # Return early if detailed view is collapsed
     if not display_settings.symbol:
         return
 
@@ -291,31 +347,31 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
         new = mod["new"]
         
         mod_list = []
+        # Umbenennungen der Change-Bezeichner nach Vorgabe
         if mod.get("ref_changed") and display_settings.reference:
-            mod_list.append(("reference", str(old.reference), str(new.reference)))
+            mod_list.append(("ref", str(old.reference), str(new.reference)))
         if mod.get("val_changed") and display_settings.value:
             mod_list.append(("value", str(old.value), str(new.value)))
         if mod.get("pos_changed") and display_settings.position:
-            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
+            mod_list.append(("pos", _clean_coord(old.position), _clean_coord(new.position)))
         if mod.get("rot_changed") and display_settings.rotation:
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
-            mod_list.append(("rotation", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
+            mod_list.append(("rot", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
         if mod.get("fp_changed") and display_settings.footprint:
-            mod_list.append(("footprint", str(old.footprint), str(new.footprint)))
+            mod_list.append(("footp", str(old.footprint), str(new.footprint)))
         if mod.get("desc_changed") and display_settings.description:
             mod_list.append(("description", str(old.description), str(new.description)))
         if mod.get("dnp_changed") and display_settings.dnp:
             mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
         if mod.get("in_bom_changed") and display_settings.in_bom:
-            mod_list.append(("in bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
+            mod_list.append(("bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
         if mod.get("on_board_changed") and display_settings.on_board:
-            mod_list.append(("on board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
+            mod_list.append(("board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
 
         if not mod_list:
             continue
 
-        # Add rows for each changed attribute
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             if i == 0:
                 symbol_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
@@ -324,23 +380,50 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
             else:
                 symbol_mark, ref_str, val_str = "", "", ""
                 
-            is_text_attr = ctype in ["value", "reference", "footprint", "description"]
-            styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
+            is_text_attr = ctype in ["value", "ref", "footp", "description"]
             
+            # DYNAMISCHES KÜRZEN:
+            # Wir berechnen das Budget anhand der VISUELLEN Breiten (ohne Rich-Tags!)
+            visual_sm = _get_visual_len(symbol_mark)
+            visual_ref = _get_visual_len(ref_str)
+            visual_val = _get_visual_len(val_str)
+            
+            budget = 80 - (visual_sm + visual_ref + visual_val + len(ctype) + 15)
+            
+            clean_old_val = old_val
+            clean_new_val = new_val
+            
+            if len(clean_old_val) + len(clean_new_val) > budget:
+                excess = (len(clean_old_val) + len(clean_new_val)) - budget
+                
+                # 'old' (links) darf maximal gekürzt werden, bis nur noch 8 Zeichen übrig sind
+                # (Das entspricht 5 sichtbaren Zeichen + 3 Zeichen für "...")
+                max_reduction_old = max(0, len(clean_old_val) - 8)
+                reduction_old = min(max_reduction_old, excess)
+                
+                if reduction_old > 0:
+                    old_val = _truncate_text(old_val, len(clean_old_val) - reduction_old)
+                    excess -= reduction_old
+                
+                # Erst wenn 'old' bis zum Limit (8 Zeichen) gekürzt wurde, 
+                # wird das restliche 'excess' von 'new' (rechts) abgezogen.
+                if excess > 0:
+                    new_val = _truncate_text(new_val, max(5, len(clean_new_val) - excess))
+
+            styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
             raw_rows.append((symbol_mark, ref_str, val_str, ctype, styled_old, styled_new))
 
     if raw_rows:
-        aligned_rows = _align_decimal_columns(raw_rows, 3, {"position", "rotation"}, [4, 5])
+        # Decimal Alignment für pos/rot anwenden
+        aligned_rows = _align_decimal_columns(raw_rows, 3, {"pos", "rot"}, [4, 5])
         for r in aligned_rows:
             table.add_row(*r)
         _console.print(table)
-
 
 def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     if show_subsheet is None:
         return
 
-    # Calculate metrics for the header
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     modified_count = len(changes.get("modified", []))
@@ -362,22 +445,29 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     if pos_changes > 0: metrics.append(f"{pos_changes} pos")
     if size_changes > 0: metrics.append(f"{size_changes} size")
     
-    metrics_str = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
+    metrics_str = f" | {', '.join(metrics)}" if metrics else ""
+    header_raw = f"SUBSHEETS ({total_changes} Changed: +{added_count} -{removed_count} ~{modified_count}{metrics_str})"
+    
+    # Kurzzusammenfassung auf maximal 80 Zeichen begrenzen
+    if len(header_raw) > 80:
+        allowed_metrics_len = 80 - len(f"SUBSHEETS ({total_changes} Changed: +{added_count} -{removed_count} ~{modified_count} | )")
+        truncated_metrics = _truncate_text(', '.join(metrics), max(allowed_metrics_len, 5))
+        metrics_str_trunc = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{truncated_metrics}[/{COLOR_MODIFIED}]"
+    else:
+        metrics_str_trunc = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
     
     header_str = (
         f"[bold][white]SUBSHEETS[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
         f"[green]+{added_count}[/green] "
         f"[red]-{removed_count}[/red] "
         f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
-        f"{metrics_str}[grey50])[/grey50]"
+        f"{metrics_str_trunc}[grey50])[/grey50]"
     )
     _console.print(header_str)
 
-    # Return early if detailed view is collapsed
     if not show_subsheet:
         return
 
-    # Build the Rich Table with gray borders
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", width=3, justify="center")
     table.add_column("[grey50]name[/grey50]")
@@ -411,7 +501,6 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         if mod.get("pos_changed"): 
             mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
         if mod.get("size_changed"): 
-            # Robust extraction of X/Y to handle swapped sizes
             old_sz = old.size
             new_sz = new.size
             
@@ -429,7 +518,6 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         if not mod_list:
             continue
 
-        # Add rows for each changed attribute
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             if i == 0:
                 subsheet_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
@@ -471,7 +559,11 @@ def format_wires(changes: dict, display_setting: bool) -> None:
     if total_changes == 0:
         return
 
-    # Print summary header
+    # Print summary header (max. 80 chars)
+    header_raw = f"WIRES ({total_changes} Changed: +{added_count} -{removed_count} ~{moved_count})"
+    if len(header_raw) > 80:
+        header_raw = _truncate_text(header_raw, 80)
+
     header_str = (
         f"[bold][white]WIRES[/white][/bold][grey50] ({total_changes} Changed: [/grey50]"
         f"[green]+{added_count}[/green] "
@@ -480,11 +572,9 @@ def format_wires(changes: dict, display_setting: bool) -> None:
     )
     _console.print(header_str)
 
-    # Return early if detailed view is collapsed
     if not display_setting:
         return
 
-    # Build detailed wires table
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]uuid[/grey50]")
@@ -504,48 +594,60 @@ def format_wires(changes: dict, display_setting: bool) -> None:
 
     raw_rows = []
 
-    # 1. Removed Wires (split into start and end rows, omitting arrow logic)
+    # Wir berechnen dynamisch das Zeichen-Budget pro Zeile
+    # UUIDs werden im Fall von Platzmangel auf minimal 7 Zeichen gekürzt und mit "..." versehen.
+    def adjust_uuid(uuid_str: str) -> str:
+        # Ein Wire-Eintrag hat: '#' (3) + 'position' (8) + 'old' (ca. 15) + 'new' (ca. 15) + borders (ca. 12) = ~53 Zeichen benötigt.
+        # Es verbleiben ca. 27 Zeichen für die UUID. Bei extremen UUIDs kürzen wir konsistent.
+        target_len = 80 - 53
+        if target_len < 7: 
+            target_len = 7  # Minimal 7 Zeichen garantieren
+        
+        if len(uuid_str) > target_len:
+            return uuid_str[:target_len] + "..."
+        return uuid_str
+
+    # 1. Removed Wires
     for w in changes.get("removed", []):
         raw_rows.append((
             "[red]-[/red]", 
-            str(w.uuid), 
+            adjust_uuid(str(w.uuid)), 
             "start", 
             f"[red]{_clean_coord(w.start)}[/red]", 
             ""
         ))
         raw_rows.append((
             "[red]-[/red]", 
-            str(w.uuid), 
+            adjust_uuid(str(w.uuid)), 
             "end", 
             f"[red]{_clean_coord(w.end)}[/red]", 
             ""
         ))
 
-    # 2. Added Wires (split into start and end rows, omitting arrow logic)
+    # 2. Added Wires
     for w in changes.get("added", []):
         raw_rows.append((
             "[green]+[/green]", 
-            str(w.uuid), 
+            adjust_uuid(str(w.uuid)), 
             "start", 
             "", 
             f"[green]{_clean_coord(w.start)}[/green]"
         ))
         raw_rows.append((
             "[green]+[/green]", 
-            str(w.uuid), 
+            adjust_uuid(str(w.uuid)), 
             "end", 
             "", 
             f"[green]{_clean_coord(w.end)}[/green]"
         ))
 
-    # 3. Moved/Modified Wires (granular, row-based splits)
+    # 3. Moved/Modified Wires
     for old_w, new_w in changes.get("moved", []):
         old_st_coord = old_w.start
         new_st_coord = new_w.start
         old_en_coord = old_w.end
         new_en_coord = new_w.end
 
-        # Helper to check coordinates exactly
         def coords_equal(c1, c2):
             x1 = c1.x if hasattr(c1, "x") else c1[0]
             y1 = c1.y if hasattr(c1, "y") else c1[1]
@@ -561,7 +663,7 @@ def format_wires(changes: dict, display_setting: bool) -> None:
             new_st_str = format_coord_diff(old_st_coord, new_st_coord)
             raw_rows.append((
                 f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", 
-                str(old_w.uuid), 
+                adjust_uuid(str(old_w.uuid)), 
                 "start", 
                 old_st_str, 
                 new_st_str
@@ -572,15 +674,25 @@ def format_wires(changes: dict, display_setting: bool) -> None:
             new_en_str = format_coord_diff(old_en_coord, new_en_coord)
             raw_rows.append((
                 f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]", 
-                str(old_w.uuid), 
+                adjust_uuid(str(old_w.uuid)), 
                 "end", 
                 old_en_str, 
                 new_en_str
             ))
 
     if raw_rows:
-        # Align columns 3 and 4 using position attribute filters
-        aligned_rows = _align_decimal_columns(raw_rows, 2, {"start", "end"}, [3, 4])
+        # Gleiche Zeilenlänge für alle UUIDs sicherstellen (damit es clean aussieht)
+        all_uuids = [r[1] for r in raw_rows]
+        max_uuid_len = max(len(u) for u in all_uuids) if all_uuids else 0
+        
+        # Jede UUID auf dieselbe maximale Länge bringen (mit Padding)
+        padded_rows = []
+        for r in raw_rows:
+            row_list = list(r)
+            row_list[1] = row_list[1].ljust(max_uuid_len)
+            padded_rows.append(row_list)
+
+        aligned_rows = _align_decimal_columns(padded_rows, 2, {"start", "end"}, [3, 4])
         for r in aligned_rows:
             table.add_row(*r)
 
@@ -591,7 +703,6 @@ def format_title(changes: dict, display_setting: bool) -> None:
     if not changes or display_setting is None:
         return
 
-    # Robust Normalization Layer
     normalized_changes = {}
     labels = {"title": "title", "company": "company", "date": "date", "revision": "rev"}
     
@@ -636,7 +747,6 @@ def format_title(changes: dict, display_setting: bool) -> None:
                     "added_count": added_c, "removed_count": removed_c, "modified_count": mod_c, "list": comment_changes
                 }
 
-    # Header Generation
     items = []
     for attr in ["title", "company", "date", "revision"]:
         if attr in normalized_changes:
@@ -653,14 +763,17 @@ def format_title(changes: dict, display_setting: bool) -> None:
     if not items:
         return
 
+    # Header-Zusammenfassung auf max. 80 Zeichen begrenzen
+    header_raw = f"TITLE ({', '.join(items)})"
+    if len(header_raw) > 80:
+        header_raw = _truncate_text(header_raw, 80)
+
     header_str = f"[bold][white]TITLE[/white][/bold][grey50] ([/grey50]{'[grey50], [/grey50]'.join(items)}[grey50])[/grey50]"
     _console.print(header_str)
 
-    # Return early if detailed view is collapsed
     if not display_setting:
         return
 
-    # Build Detailed Table
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]property[/grey50]")
