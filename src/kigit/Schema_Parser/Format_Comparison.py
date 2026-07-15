@@ -18,16 +18,15 @@ def _clean_coord(coord) -> str:
 
 def _style_diff_text(old_val: str, new_val: str, char_diff: bool = True) -> tuple[str, str]:
     """
-    Vergleicht zwei Strings und hebt Unterschiede für die Rich-Ausgabe hervor.
-    Kapselt die zuvor redundante Logik aus Symbols, Subsheets und Titles.
+    Compare two strings and highlight differences for Rich output.
     """
-    final_old = old_val if old_val.strip() else "-"
-    final_new = new_val if new_val.strip() else "-"
+    final_old = old_val if old_val.strip() else ""
+    final_new = new_val if new_val.strip() else ""
     
-    if final_old == "-" and final_new != "-":
+    if final_old == "" and final_new != "":
         return final_old, f"[green]{final_new}[/green]"
-    if final_old != "-" and final_new == "-":
-        return f"[red]{final_old}[/red]", "-"
+    if final_old != "" and final_new == "":
+        return f"[red]{final_old}[/red]", ""
         
     if char_diff:
         diff_idx = 0
@@ -52,28 +51,46 @@ def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, co
     import re
     updated_rows = [list(r) for r in rows]
     
-    # Filter rows based on the allowed attributes scope
-    target_row_indices = []
-    for i, r in enumerate(updated_rows):
-        if attr_col_idx >= 0 and str(r[attr_col_idx]) in allowed_attrs:
-            target_row_indices.append(i)
+    # Count occurrences of each clean attribute
+    attr_counts = {}
+    for r in updated_rows:
+        if attr_col_idx >= 0:
+            attr_name = str(r[attr_col_idx])
+            clean_attr = re.sub(r'\[.*?\]', '', attr_name).strip()
+        else:
+            clean_attr = "default"
+        if clean_attr in allowed_attrs or attr_col_idx < 0:
+            attr_counts[clean_attr] = attr_counts.get(clean_attr, 0) + 1
             
-    if not target_row_indices:
-        return updated_rows
-
-    tokenized_all = []
+    # Store max lengths grouped by attribute name to prevent overlap
     max_pre = {}
     max_post = {}
     has_dot = {}
     
-    # Phase 1: Tokenize and find maximum pre-decimal and post-decimal lengths per number index
-    for row_idx in target_row_indices:
-        r = updated_rows[row_idx]
+    tokenized_all = []
+    
+    # Phase 1: Tokenize and find maximum lengths per attribute and number index
+    for row_idx, r in enumerate(updated_rows):
+        if attr_col_idx >= 0:
+            attr_name = str(r[attr_col_idx])
+            clean_attr = re.sub(r'\[.*?\]', '', attr_name).strip()
+            if clean_attr not in allowed_attrs:
+                continue
+        else:
+            clean_attr = "default"
+            
+        # Skip alignment if there is only one row for this attribute
+        if attr_counts.get(clean_attr, 0) <= 1:
+            continue
+            
+        if clean_attr not in max_pre:
+            max_pre[clean_attr] = {}
+            max_post[clean_attr] = {}
+            has_dot[clean_attr] = {}
+            
         row_tokens = {}
         for col_idx in col_indices:
             s = str(r[col_idx])
-            
-            # Skip alignment for swapped size coordinates
             if "swapped" in s.lower():
                 row_tokens[col_idx] = [('text', s)]
                 continue
@@ -85,7 +102,6 @@ def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, co
                 if part.startswith('[') and part.endswith(']'):
                     tokens.append(('tag', part))
                 else:
-                    # Match numbers (including optional negative signs and decimals)
                     sub_parts = re.split(r'(-?\d+(?:\.\d+)?)', part)
                     for sub in sub_parts:
                         if sub and re.match(r'^-?\d+(?:\.\d+)?$', sub):
@@ -94,30 +110,33 @@ def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, co
                             
                             if '.' in num_str:
                                 pre, post = num_str.split('.')
-                                has_dot[num_idx] = True
+                                has_dot[clean_attr][num_idx] = True
                             else:
                                 pre, post = num_str, None
                                 
                             pre_len = len(pre) + (1 if is_negative else 0)
                             
-                            if num_idx not in max_pre:
-                                max_pre[num_idx] = 0
-                                max_post[num_idx] = 0
-                                has_dot[num_idx] = has_dot.get(num_idx, False)
+                            if num_idx not in max_pre[clean_attr]:
+                                max_pre[clean_attr][num_idx] = 0
+                                max_post[clean_attr][num_idx] = 0
+                                has_dot[clean_attr][num_idx] = has_dot[clean_attr].get(num_idx, False)
                                 
-                            max_pre[num_idx] = max(max_pre[num_idx], pre_len)
+                            max_pre[clean_attr][num_idx] = max(max_pre[clean_attr][num_idx], pre_len)
                             if post is not None:
-                                max_post[num_idx] = max(max_post[num_idx], len(post))
+                                max_post[clean_attr][num_idx] = max(max_post[clean_attr][num_idx], len(post))
                             
                             tokens.append(('num', sub, num_idx))
                             num_idx += 1
                         elif sub:
                             tokens.append(('text', sub))
             row_tokens[col_idx] = tokens
-        tokenized_all.append((row_idx, row_tokens))
+        tokenized_all.append((row_idx, clean_attr, row_tokens))
         
-    # Phase 2: Pad numbers dynamically (pre- and post-decimal) without shifting subsequent layout
-    for row_idx, row_tokens in tokenized_all:
+    # Phase 2: Pad numbers dynamically based on calculated max lengths per attribute
+    for row_idx, clean_attr, row_tokens in tokenized_all:
+        if attr_counts.get(clean_attr, 0) <= 1:
+            continue
+            
         for col_idx, tokens in row_tokens.items():
             res = []
             for t in tokens:
@@ -133,16 +152,18 @@ def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, co
                         pre_raw, post_raw = num_str, None
                         
                     pre_full = ('-' if is_negative else '') + pre_raw
-                    pad_pre = ' ' * (max_pre[idx] - len(pre_full))
+                    pad_pre = ' ' * (max_pre[clean_attr][idx] - len(pre_full))
                     
-                    if has_dot.get(idx, False):
+                    # Pad decimals with trailing spaces to align subsequent characters (like commas)
+                    max_post_len = max_post[clean_attr][idx]
+                    if max_post_len > 0:
                         if post_raw is not None:
-                            pad_post = ' ' * (max_post[idx] - len(post_raw))
+                            pad_post = ' ' * (max_post_len - len(post_raw))
                             res.append(pad_pre + pre_full + '.' + post_raw + pad_post)
                         else:
-                            # Use an invisible space for the virtual decimal point for integers
-                            pad_post = ' ' * max_post[idx]
-                            res.append(pad_pre + pre_full + ' ' + pad_post)
+                            # Pad with space for the dot plus the maximum decimal places
+                            pad_post = ' ' * (1 + max_post_len)
+                            res.append(pad_pre + pre_full + pad_post)
                     else:
                         res.append(pad_pre + pre_full)
                 else:
@@ -150,7 +171,6 @@ def _align_decimal_columns(rows: list, attr_col_idx: int, allowed_attrs: set, co
             updated_rows[row_idx][col_idx] = "".join(res)
             
     return updated_rows
-
 
 def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes, subsheets_changes, wires_changes, title_changes, display_settings) -> None:
     has_symbol_changes = (symbols_changes.get("added_count", 0) + symbols_changes.get("removed_count", 0) + len(symbols_changes.get("modified", []))) > 0
@@ -196,7 +216,7 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     if display_settings is None:
         return
 
-    # Calculate metrics for the header (Bleibt ungefiltert für den globalen Overview)
+    # Calculate metrics for the header
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     modified_count = len(changes.get("modified", []))
@@ -258,12 +278,12 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     # 1. Removed Symbols
     if display_settings.removed_sym:
         for s in changes.get("removed", []):
-            raw_rows.append(("[red]-[/red]", f"[red]{s.reference}[/red]", f"{s.value}", "removed", "[red]old[/red]", "-"))
+            raw_rows.append(("[red]-[/red]", f"[red]{s.reference}[/red]", f"{s.value}", "removed", "[red]old[/red]", ""))
 
     # 2. Added Symbols
     if display_settings.added_sym:
         for s in changes.get("added", []):
-            raw_rows.append(("[green]+[/green]", f"[green]{s.reference}[/green]", f"{s.value}", "added", "-", "[green]new[/green]"))
+            raw_rows.append(("[green]+[/green]", f"[green]{s.reference}[/green]", f"{s.value}", "added", "", "[green]new[/green]"))
 
     # 3. Modified Symbols
     for mod in changes.get("modified", []):
@@ -371,12 +391,12 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     # 1. Removed Subsheets
     for s in changes.get("removed", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        raw_rows.append(("[red]-[/red]", f"[red]{s.sheetname}[/red]", f"{clean_file}", "removed", "[red]old[/red]", "-"))
+        raw_rows.append(("[red]-[/red]", f"[red]{s.sheetname}[/red]", f"{clean_file}", "removed", "[red]old[/red]", ""))
 
     # 2. Added Subsheets
     for s in changes.get("added", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        raw_rows.append(("[green]+[/green]", f"[green]{s.sheetname}[/green]", f"{clean_file}", "added", "-", "[green]new[/green]"))
+        raw_rows.append(("[green]+[/green]", f"[green]{s.sheetname}[/green]", f"{clean_file}", "added", "", "[green]new[/green]"))
 
     # 3. Modified Subsheets
     for mod in changes.get("modified", []):
@@ -391,7 +411,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         if mod.get("pos_changed"): 
             mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
         if mod.get("size_changed"): 
-            # Robuste X/Y-Extraktion zur Erkennung vertauschter Größen
+            # Robust extraction of X/Y to handle swapped sizes
             old_sz = old.size
             new_sz = new.size
             
@@ -468,7 +488,7 @@ def format_wires(changes: dict, display_setting: bool) -> None:
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", justify="center")
     table.add_column("[grey50]uuid[/grey50]")
-    table.add_column("[grey50]change[/grey50]")
+    table.add_column("[grey50]position[/grey50]")
     table.add_column("[grey50]old[/grey50]")
     table.add_column("[grey50]new[/grey50]")
 
@@ -484,26 +504,48 @@ def format_wires(changes: dict, display_setting: bool) -> None:
 
     raw_rows = []
 
-    # 1. Removed Wires (kompakt einzeilig)
+    # 1. Removed Wires (split into start and end rows, omitting arrow logic)
     for w in changes.get("removed", []):
-        st = _clean_coord(w.start)
-        en = _clean_coord(w.end)
-        raw_rows.append(("[red]-[/red]", str(w.uuid), "removed", f"[red]{st}[/red] -> [red]{en}[/red]", ""))
+        raw_rows.append((
+            "[red]-[/red]", 
+            str(w.uuid), 
+            "start", 
+            f"[red]{_clean_coord(w.start)}[/red]", 
+            ""
+        ))
+        raw_rows.append((
+            "[red]-[/red]", 
+            str(w.uuid), 
+            "end", 
+            f"[red]{_clean_coord(w.end)}[/red]", 
+            ""
+        ))
 
-    # 2. Added Wires (kompakt einzeilig)
+    # 2. Added Wires (split into start and end rows, omitting arrow logic)
     for w in changes.get("added", []):
-        st = _clean_coord(w.start)
-        en = _clean_coord(w.end)
-        raw_rows.append(("[green]+[/green]", str(w.uuid), "added", "", f"[green]{st}[/green] -> [green]{en}[/green]"))
+        raw_rows.append((
+            "[green]+[/green]", 
+            str(w.uuid), 
+            "start", 
+            "", 
+            f"[green]{_clean_coord(w.start)}[/green]"
+        ))
+        raw_rows.append((
+            "[green]+[/green]", 
+            str(w.uuid), 
+            "end", 
+            "", 
+            f"[green]{_clean_coord(w.end)}[/green]"
+        ))
 
-    # 3. Moved/Modified Wires (granular, zeilenbasiert aufgeteilt)
+    # 3. Moved/Modified Wires (granular, row-based splits)
     for old_w, new_w in changes.get("moved", []):
         old_st_coord = old_w.start
         new_st_coord = new_w.start
         old_en_coord = old_w.end
         new_en_coord = new_w.end
 
-        # Helper zur exakten Prüfung der Geometrie
+        # Helper to check coordinates exactly
         def coords_equal(c1, c2):
             x1 = c1.x if hasattr(c1, "x") else c1[0]
             y1 = c1.y if hasattr(c1, "y") else c1[1]
@@ -537,7 +579,7 @@ def format_wires(changes: dict, display_setting: bool) -> None:
             ))
 
     if raw_rows:
-        # Die Spalten 'old' und 'new' befinden sich nun an Index 3 und 4
+        # Align columns 3 and 4 using position attribute filters
         aligned_rows = _align_decimal_columns(raw_rows, 2, {"start", "end"}, [3, 4])
         for r in aligned_rows:
             table.add_row(*r)
