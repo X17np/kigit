@@ -18,12 +18,16 @@ def main():
     group_w.add_argument("-W", "--Wires", dest="w", action="store_true", default=None, help="Show full details for wires.")
 
     group_s = parser.add_mutually_exclusive_group()
-    group_s.add_argument("-s", "--symbols", dest="s", action="store_false", default=None, help="Show collapsed details for symbols.")
-    group_s.add_argument("-S", "--Symbols", dest="s", action="store_true", default=None, help="Show full details for symbols.")
+    group_s.add_argument("-y", "--symbols", dest="y", action="store_false", default=None, help="Show collapsed details for symbols.")
+    group_s.add_argument("-Y", "--Symbols", dest="y", action="store_true", default=None, help="Show full details for symbols.")
 
     group_t = parser.add_mutually_exclusive_group()
     group_t.add_argument("-t", "--titles", dest="t", action="store_false", default=None, help="Show collapsed details for titles.")
     group_t.add_argument("-T", "--Titles", dest="t", action="store_true", default=None, help="Show full details for titles.")
+
+    group_t = parser.add_mutually_exclusive_group()
+    group_t.add_argument("-s", "--subsheets", dest="s", action="store_false", default=None, help="Show collapsed details for titles.")
+    group_t.add_argument("-S", "--Subsheets", dest="s", action="store_true", default=None, help="Show full details for titles.")
 
     parser.add_argument("-v", "--verbose", action="store_true", help="Show exhaustive details.")
     parser.add_argument("-r", "--raw", action="store_true", help="Gives raw output without any formatting.")

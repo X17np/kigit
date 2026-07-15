@@ -17,9 +17,9 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         raw = arguments.raw,
         wire = arguments.w,
         title = arguments.t,
-        symbol = arguments.s,
+        symbol = arguments.y,
 
-        subsheet = not_verbose, # Das braucht auch eine flag wie symbol 
+        subsheet = arguments.s,
         
         value = not_verbose,
         reference = not_verbose,
