@@ -24,7 +24,6 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         wire = arguments.w,
         title = arguments.t,
         symbol = arguments.y,
-
         subsheet = arguments.s,
         
         value = not_verbose,

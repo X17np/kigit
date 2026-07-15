@@ -108,12 +108,13 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
     # Check for raw output flag
     if getattr(display_settings, "raw", False):
         print(f"# file: {schema_name}")
-        print(f"# commits: {commit_label1} (old) -> {commit_label2} (new)")
+        print(f"# commits: {commit_label1} (old)\t{commit_label2} (new)")
         
-        raw_symbols(symbols_changes, display_settings)
-        raw_subsheets(subsheets_changes, display_settings.subsheet)
-        raw_wires(wires_changes, display_settings.wire)
-        raw_title(title_changes, display_settings.title)
+        # Aufrufe ohne Display-Settings
+        raw_symbols(symbols_changes)
+        raw_subsheets(subsheets_changes)
+        raw_wires(wires_changes)
+        raw_title(title_changes)
         return
 
     # 1. Print the single-line header table first (Rich formatting)
@@ -505,10 +506,7 @@ def format_title(changes: dict, display_setting: bool) -> None:
 
 
 
-def raw_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> None:
-    if display_settings is None:
-        return
-
+def raw_symbols(changes: dict) -> None:
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     modified_count = len(changes.get("modified", []))
@@ -520,38 +518,39 @@ def raw_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> None:
     fp_changes = changes.get("footprint_changes", 0)
     desc_changes = changes.get("description_changes", 0)
     
-    attr_changes = changes.get("in_bom_changes", 0) + changes.get("on_board_changes", 0) + changes.get("dnp_changes", 0)
+    in_bom_changes = changes.get("in_bom_changes", 0)
+    on_board_changes = changes.get("on_board_changes", 0)
+    dnp_changes = changes.get("dnp_changes", 0)
+    
     total_changes = added_count + removed_count + modified_count
 
     if total_changes == 0:
         return
 
     metrics = []
-    if val_changes > 0: metrics.append(f"{val_changes} val")
-    if pos_changes > 0: metrics.append(f"{pos_changes} pos")
-    if ref_changes > 0: metrics.append(f"{ref_changes} ref")
-    if rot_changes > 0: metrics.append(f"{rot_changes} rot")
-    if fp_changes > 0: metrics.append(f"{fp_changes} footp")
-    if desc_changes > 0: metrics.append(f"{desc_changes} desc")
-    if attr_changes > 0: metrics.append(f"{attr_changes} status")
+    if val_changes > 0: metrics.append(f"{val_changes} value")
+    if pos_changes > 0: metrics.append(f"{pos_changes} position")
+    if ref_changes > 0: metrics.append(f"{ref_changes} reference")
+    if rot_changes > 0: metrics.append(f"{rot_changes} rotation")
+    if fp_changes > 0: metrics.append(f"{fp_changes} footprint")
+    if desc_changes > 0: metrics.append(f"{desc_changes} description")
+    if in_bom_changes > 0: metrics.append(f"{in_bom_changes} in_bom")
+    if on_board_changes > 0: metrics.append(f"{on_board_changes} on_board")
+    if dnp_changes > 0: metrics.append(f"{dnp_changes} dnp")
     
     metrics_str = f" | {', '.join(metrics)}" if metrics else ""
     
     print("\n# table: symbols")
     print(f"# summary: {total_changes} Changed: +{added_count} -{removed_count} ~{modified_count}{metrics_str}")
+    print("#\treference\tvalue\tchange_type\told\tnew")
 
-    if not display_settings.symbol:
-        return
+    # Removed (Endet auf Tabulator ohne Folgewert)
+    for s in changes.get("removed", []):
+        print(f"-\t{s.reference}\t{s.value}\tremoved\told\t")
 
-    # Removed
-    if getattr(display_settings, 'removed_sym', True):
-        for s in changes.get("removed", []):
-            print(f"symbols\t-\t{s.reference}\t{s.value}\tremoved\told\t-")
-
-    # Added
-    if getattr(display_settings, 'added_sym', True):
-        for s in changes.get("added", []):
-            print(f"symbols\t+\t{s.reference}\t{s.value}\tadded\t-\tnew")
+    # Added (Nutzt Doppel-Tabulator \t\t für das leere 'old')
+    for s in changes.get("added", []):
+        print(f"+\t{s.reference}\t{s.value}\tadded\t\tnew")
 
     # Modified
     for mod in changes.get("modified", []):
@@ -559,26 +558,26 @@ def raw_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> None:
         new = mod["new"]
         
         mod_list = []
-        if mod.get("ref_changed") and getattr(display_settings, 'reference', True):
+        if mod.get("ref_changed"):
             mod_list.append(("reference", str(old.reference), str(new.reference)))
-        if mod.get("val_changed") and getattr(display_settings, 'value', True):
+        if mod.get("val_changed"):
             mod_list.append(("value", str(old.value), str(new.value)))
-        if mod.get("pos_changed") and getattr(display_settings, 'position', True):
-            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
-        if mod.get("rot_changed") and getattr(display_settings, 'rotation', True):
+        if mod.get("pos_changed"):
+            mod_list.append(("position", f"({_clean_coord(old.position)})", f"({_clean_coord(new.position)})"))
+        if mod.get("rot_changed"):
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
             mod_list.append(("rotation", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
-        if mod.get("fp_changed") and getattr(display_settings, 'footprint', True):
+        if mod.get("fp_changed"):
             mod_list.append(("footprint", str(old.footprint), str(new.footprint)))
-        if mod.get("desc_changed") and getattr(display_settings, 'description', True):
+        if mod.get("desc_changed"):
             mod_list.append(("description", str(old.description), str(new.description)))
-        if mod.get("dnp_changed") and getattr(display_settings, 'dnp', True):
+        if mod.get("dnp_changed"):
             mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
-        if mod.get("in_bom_changed") and getattr(display_settings, 'in_bom', True):
-            mod_list.append(("in bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
-        if mod.get("on_board_changed") and getattr(display_settings, 'on_board', True):
-            mod_list.append(("on board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
+        if mod.get("in_bom_changed"):
+            mod_list.append(("in_bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
+        if mod.get("on_board_changed"):
+            mod_list.append(("on_board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
 
         if not mod_list:
             continue
@@ -587,12 +586,10 @@ def raw_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> None:
         val_str = f"{new.value}" if mod.get("val_changed") else f"{old.value}"
 
         for ctype, old_val, new_val in mod_list:
-            print(f"symbols\t~\t{ref_str}\t{val_str}\t{ctype}\t{old_val}\t{new_val}")
+            print(f"~\t{ref_str}\t{val_str}\t{ctype}\t{old_val}\t{new_val}")
 
-def raw_subsheets(changes: dict, show_subsheet: bool) -> None:
-    if not show_subsheet:
-        return
 
+def raw_subsheets(changes: dict) -> None:
     added_count = changes.get("added_count", 0)
     removed_count = changes.get("removed_count", 0)
     modified_count = len(changes.get("modified", []))
@@ -609,21 +606,24 @@ def raw_subsheets(changes: dict, show_subsheet: bool) -> None:
     metrics = []
     if name_changes > 0: metrics.append(f"{name_changes} name")
     if file_changes > 0: metrics.append(f"{file_changes} file")
-    if pos_changes > 0: metrics.append(f"{pos_changes} pos")
+    if pos_changes > 0: metrics.append(f"{pos_changes} position")
     if size_changes > 0: metrics.append(f"{size_changes} size")
     
     metrics_str = f" | {', '.join(metrics)}" if metrics else ""
     
     print("\n# table: subsheets")
     print(f"# summary: {total_changes} Changed: +{added_count} -{removed_count} ~{modified_count}{metrics_str}")
+    print("#\tsheetname\tfile\tchange_type\told\tnew")
 
+    # Removed (Endet auf Tabulator ohne Folgewert)
     for s in changes.get("removed", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        print(f"subsheets\t-\t{s.sheetname}\t{clean_file}\tremoved\told\t-")
+        print(f"-\t{s.sheetname}\t{clean_file}\tremoved\told\t")
 
+    # Added (Nutzt Doppel-Tabulator \t\t für das leere 'old')
     for s in changes.get("added", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        print(f"subsheets\t+\t{s.sheetname}\t{clean_file}\tadded\t-\tnew")
+        print(f"+\t{s.sheetname}\t{clean_file}\tadded\t\tnew")
 
     for mod in changes.get("modified", []):
         old = mod["old"]
@@ -632,8 +632,8 @@ def raw_subsheets(changes: dict, show_subsheet: bool) -> None:
         mod_list = []
         if mod.get("name_changed"): mod_list.append(("name", str(old.sheetname), str(new.sheetname)))
         if mod.get("file_changed"): mod_list.append(("file", str(old.sheetfile), str(new.sheetfile)))
-        if mod.get("pos_changed"): mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
-        if mod.get("size_changed"): mod_list.append(("size", _clean_coord(old.size), _clean_coord(new.size)))
+        if mod.get("pos_changed"): mod_list.append(("position", f"({_clean_coord(old.position)})", f"({_clean_coord(new.position)})"))
+        if mod.get("size_changed"): mod_list.append(("size", f"({_clean_coord(old.size)})", f"({_clean_coord(new.size)})"))
 
         if not mod_list:
             continue
@@ -643,10 +643,10 @@ def raw_subsheets(changes: dict, show_subsheet: bool) -> None:
         file_str = f"{clean_file}"
 
         for ctype, old_val, new_val in mod_list:
-            print(f"subsheets\t~\t{name_str}\t{file_str}\t{ctype}\t{old_val}\t{new_val}")
+            print(f"~\t{name_str}\t{file_str}\t{ctype}\t{old_val}\t{new_val}")
 
-def raw_wires(changes: dict, display_setting: bool) -> None:
-    if not changes or not display_setting:
+def raw_wires(changes: dict) -> None:
+    if not changes:
         return
 
     added_count = changes.get("added_count", 0)
@@ -659,30 +659,41 @@ def raw_wires(changes: dict, display_setting: bool) -> None:
 
     print("\n# table: wires")
     print(f"# summary: {total_changes} Changed: +{added_count} -{removed_count} ~{moved_count}")
+    print("#\tuuid\tchange_type\told\tnew")
 
+    # Gelöschte Wires (Endet auf Tabulator ohne Folgewert)
     for w in changes.get("removed", []):
         st = _clean_coord(w.start)
         en = _clean_coord(w.end)
-        print(f"wires\t-\t{w.uuid}\t{st} -> {en}\t-")
+        print(f"-\t{w.uuid}\tremoved\t({st}), ({en})\t")
 
+    # Hinzugefügte Wires (Nutzt Doppel-Tabulator \t\t für das leere 'old')
     for w in changes.get("added", []):
         st = _clean_coord(w.start)
         en = _clean_coord(w.end)
-        print(f"wires\t+\t{w.uuid}\t-\t{st} -> {en}")
+        print(f"+\t{w.uuid}\tadded\t\t({st}), ({en})")
 
+    # Modifizierte/Verschobene Wires (Beide Spalten 'old' und 'new' sind belegt)
     for old_w, new_w in changes.get("moved", []):
         old_st = _clean_coord(old_w.start)
         old_en = _clean_coord(old_w.end)
         new_st = _clean_coord(new_w.start)
         new_en = _clean_coord(new_w.end)
-        print(f"wires\t~\t{old_w.uuid}\t{old_st} -> {old_en}\t{new_st} -> {new_en}")
+        
+        start_changed = (old_w.start != new_w.start)
+        end_changed = (old_w.end != new_w.end)
+        
+        if start_changed:
+            print(f"~\t{old_w.uuid}\tstart\t({old_st})\t({new_st})")
+        if end_changed:
+            print(f"~\t{old_w.uuid}\tend\t({old_en})\t({new_en})")
 
-def raw_title(changes: dict, display_setting: bool) -> None:
-    if not changes or not display_setting:
+def raw_title(changes: dict) -> None:
+    if not changes:
         return
 
     normalized_changes = {}
-    labels = {"title": "title", "company": "company", "date": "date", "revision": "rev"}
+    labels = {"title": "title", "company": "company", "date": "date", "revision": "revision"}
     
     for attr in ["title", "company", "date", "revision"]:
         if attr in changes:
@@ -742,16 +753,17 @@ def raw_title(changes: dict, display_setting: bool) -> None:
 
     print("\n# table: title")
     print(f"# summary: {', '.join(items)}")
+    print("#\tfield\told\tnew")
 
     for attr in ["title", "company", "date", "revision"]:
         if attr in normalized_changes:
             node = normalized_changes[attr]
             status = node["status"]
             mark = "+" if status == "added" else "-" if status == "removed" else "~"
-            print(f"title\t{mark}\t{labels[attr]}\t{node['old']}\t{node['new']}")
+            print(f"{mark}\t{labels[attr]}\t{node['old']}\t{node['new']}")
             
     if "comments" in normalized_changes:
         for c in normalized_changes["comments"]["list"]:
             status = c["status"]
             mark = "+" if status == "added" else "-" if status == "removed" else "~"
-            print(f"title\t{mark}\tcomment\t{c['old']}\t{c['new']}")
+            print(f"{mark}\tcomment\t{c['old']}\t{c['new']}")
