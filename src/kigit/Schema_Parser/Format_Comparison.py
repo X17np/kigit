@@ -468,25 +468,36 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     if not show_subsheet:
         return
 
+    # Erstellung der Tabelle mit absolutem Umbruch-Schutz (no_wrap=True)
     table = Table(box=SQUARE, border_style="grey50")
     table.add_column("[grey50]#[/grey50]", width=3, justify="center")
-    table.add_column("[grey50]name[/grey50]")
-    table.add_column("[grey50]file[/grey50]")
-    table.add_column("[grey50]change[/grey50]")
-    table.add_column("[grey50]old[/grey50]")
-    table.add_column("[grey50]new[/grey50]")
+    table.add_column("[grey50]name[/grey50]", no_wrap=True)
+    table.add_column("[grey50]file[/grey50]", no_wrap=True)
+    table.add_column("[grey50]change[/grey50]", no_wrap=True)
+    table.add_column("[grey50]old[/grey50]", no_wrap=True)
+    table.add_column("[grey50]new[/grey50]", no_wrap=True)
 
     raw_rows = []
 
     # 1. Removed Subsheets
     for s in changes.get("removed", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        raw_rows.append(("[red]-[/red]", f"[red]{s.sheetname}[/red]", f"{clean_file}", "removed", "[red]old[/red]", ""))
+        if len(clean_file) > 16:
+            clean_file = _truncate_text(clean_file, 16)
+        disp_name = s.sheetname
+        if len(disp_name) > 16:
+            disp_name = _truncate_text(disp_name, 16)
+        raw_rows.append(("[red]-[/red]", f"[red]{disp_name}[/red]", f"{clean_file}", "removed", "[red]old[/red]", ""))
 
     # 2. Added Subsheets
     for s in changes.get("added", []):
         clean_file = s.sheetfile.replace(".kicad_sch", "")
-        raw_rows.append(("[green]+[/green]", f"[green]{s.sheetname}[/green]", f"{clean_file}", "added", "", "[green]new[/green]"))
+        if len(clean_file) > 16:
+            clean_file = _truncate_text(clean_file, 16)
+        disp_name = s.sheetname
+        if len(disp_name) > 16:
+            disp_name = _truncate_text(disp_name, 16)
+        raw_rows.append(("[green]+[/green]", f"[green]{disp_name}[/green]", f"{clean_file}", "added", "", "[green]new[/green]"))
 
     # 3. Modified Subsheets
     for mod in changes.get("modified", []):
@@ -499,7 +510,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         if mod.get("file_changed"): 
             mod_list.append(("file", str(old.sheetfile).replace(".kicad_sch", ""), str(new.sheetfile).replace(".kicad_sch", "")))
         if mod.get("pos_changed"): 
-            mod_list.append(("position", _clean_coord(old.position), _clean_coord(new.position)))
+            mod_list.append(("pos", _clean_coord(old.position), _clean_coord(new.position)))
         if mod.get("size_changed"): 
             old_sz = old.size
             new_sz = new.size
@@ -521,27 +532,73 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         for i, (ctype, old_val, new_val) in enumerate(mod_list):
             if i == 0:
                 subsheet_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
-                name_str = f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("name_changed") else f"[{COLOR_MODIFIED}]{old.sheetname}[/{COLOR_MODIFIED}]"
-                old_file_clean = old.sheetfile.replace(".kicad_sch", "")
-                new_file_clean = new.sheetfile.replace(".kicad_sch", "")
-                file_str = f"[{COLOR_MODIFIED}]~ [/{COLOR_MODIFIED}][white]{new_file_clean}[/white]" if mod.get("file_changed") else f"{old_file_clean}"
+                
+                # Begrenzung der Ausgangsdaten auf 16 Zeichen für ein stabiles Layout
+                disp_name_old = old.sheetname
+                if len(disp_name_old) > 16:
+                    disp_name_old = _truncate_text(disp_name_old, 16)
+                    
+                disp_file_old = old.sheetfile.replace(".kicad_sch", "")
+                if len(disp_file_old) > 16:
+                    disp_file_old = _truncate_text(disp_file_old, 16)
+                
+                # Namensänderung -> Unterstreichen statt Tilde
+                if mod.get("name_changed"):
+                    name_str = f"[u][{COLOR_MODIFIED}]{disp_name_old}[/{COLOR_MODIFIED}][/u]"
+                else:
+                    name_str = f"[{COLOR_MODIFIED}]{disp_name_old}[/{COLOR_MODIFIED}]"
+                
+                # Dateiänderung -> Unterstreichen statt Tilde (zeigt den neuen Dateinamen an)
+                if mod.get("file_changed"):
+                    disp_file_new = new.sheetfile.replace(".kicad_sch", "")
+                    if len(disp_file_new) > 16:
+                        disp_file_new = _truncate_text(disp_file_new, 16)
+                    file_str = f"[u][{COLOR_MODIFIED}]{disp_file_new}[/{COLOR_MODIFIED}][/u]"
+                else:
+                    file_str = f"{disp_file_old}"
             else:
                 subsheet_mark, name_str, file_str = "", "", ""
                 
             is_text_attr = ctype in ["name", "file"]
+            display_ctype = "size" if ctype == "size_swapped" else ctype
+            
+            # DYNAMISCHES KÜRZEN:
+            visual_sm = _get_visual_len(subsheet_mark)
+            visual_name = _get_visual_len(name_str)
+            visual_file = _get_visual_len(file_str)
+            
+            # Budget-Berechnung (22 Zeichen Sicherheitsmarge für Borders & Alignment-Padding)
+            budget = 80 - (visual_sm + visual_name + visual_file + len(display_ctype) + 22)
+            
+            clean_old_val = old_val
+            clean_new_val = new_val
+            
+            if len(clean_old_val) + len(clean_new_val) > budget:
+                excess = (len(clean_old_val) + len(clean_new_val)) - budget
+                
+                # Zuerst 'old' (links) bis auf maximal 8 Zeichen (5 Zeichen + "...") kürzen
+                max_reduction_old = max(0, len(clean_old_val) - 8)
+                reduction_old = min(max_reduction_old, excess)
+                
+                if reduction_old > 0:
+                    old_val = _truncate_text(old_val, len(clean_old_val) - reduction_old)
+                    excess -= reduction_old
+                
+                # Falls noch immer zu lang, kürzen wir erst jetzt 'new' (rechts)
+                if excess > 0:
+                    new_val = _truncate_text(new_val, max(5, len(clean_new_val) - excess))
             
             if ctype == "size_swapped":
                 styled_old = old_val
-                styled_new = f"[{COLOR_MODIFIED}]swapped[/{COLOR_MODIFIED}]"
-                display_ctype = "size"
+                styled_new = f"[{COLOR_MODIFIED}]{new_val}[/{COLOR_MODIFIED}]"
             else:
                 styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
-                display_ctype = ctype
             
             raw_rows.append((subsheet_mark, name_str, file_str, display_ctype, styled_old, styled_new))
 
     if raw_rows:
-        aligned_rows = _align_decimal_columns(raw_rows, 3, {"position", "size"}, [4, 5])
+        # Decimal Alignment für pos/size anwenden
+        aligned_rows = _align_decimal_columns(raw_rows, 3, {"pos", "size"}, [4, 5])
         for r in aligned_rows:
             table.add_row(*r)
         _console.print(table)
