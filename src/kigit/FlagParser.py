@@ -8,6 +8,12 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
     Missing   -> None (No detail)
     """
     
+    if arguments.w == None and arguments.t == None and arguments.y == None and arguments.s == None:
+        arguments.w = True
+        arguments.t = True
+        arguments.y = True
+        arguments.s = True
+
     if arguments.verbose == True:
         not_verbose = None
     else:
