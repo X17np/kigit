@@ -145,7 +145,7 @@ def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subs
     name_changes = 0
     file_changes = 0
     position_changes = 0
-    rotation_changes = 0
+    size_changes = 0
     modified_subsheets = []
 
     for uid in common:
@@ -155,21 +155,21 @@ def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subs
         name_changed = old.sheetname != new.sheetname
         file_changed = old.sheetfile != new.sheetfile
         pos_changed = old.position != new.position
-        rot_changed = old.rotation != new.rotation
+        size_changed = old.size != new.size
 
         if name_changed: name_changes += 1
         if file_changed: file_changes += 1
         if pos_changed: position_changes += 1
-        if rot_changed: rotation_changes += 1
+        if size_changed: size_changes += 1
 
-        if any([name_changed, file_changed, pos_changed, rot_changed]):
+        if any([name_changed, file_changed, pos_changed, size_changed]):
             modified_subsheets.append({
                 "old": old,
                 "new": new,
                 "name_changed": name_changed,
                 "file_changed": file_changed,
                 "pos_changed": pos_changed,
-                "rot_changed": rot_changed
+                "size_changed": size_changed
             })
 
     return {
@@ -178,7 +178,7 @@ def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subs
         "name_changes": name_changes,
         "file_changes": file_changes,
         "position_changes": position_changes,
-        "rotation_changes": rotation_changes,
+        "size_changes": size_changes,
         "added": [new_map[uid] for uid in added],
         "removed": [old_map[uid] for uid in removed],
         "modified": modified_subsheets
