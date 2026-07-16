@@ -42,8 +42,6 @@ def main():
         flags = parse_detail_flags(args)
 
         Compare_Schema.compare_commits(args.c1, args.c2, file, flags)
-        if args.e:
-            print(extract_erc(file.replace(".kicad_sch", "")), end='')
 
 if __name__ == "__main__":
     sys.exit(main())
