@@ -3,7 +3,7 @@ import sys
 
 from kigit.Schema_Parser import Compare_Schema
 from kigit.FileFinder import findfile
-from kigit.erc import extract_erc
+from kigit.ERC.erc import extract_erc
 from kigit.FlagParser import parse_detail_flags
 
 def main():
