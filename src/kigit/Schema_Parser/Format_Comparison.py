@@ -858,7 +858,97 @@ def format_title(changes: dict, display_setting: bool) -> None:
 
     _console.print(table)
 
+def format_erc(erc_result):
+    # Description: Formats and outputs the ERC check results using a detailed rich table
+    if not erc_result:
+        return
 
+    # Check if there are actually any findings to display; if not, output nothing
+    if isinstance(erc_result, dict):
+        has_changes = any(erc_result.get(k) for k in ["new_errors", "new_warnings", "fixed_errors", "fixed_warnings"])
+        if not has_changes:
+            return
+    elif isinstance(erc_result, list):
+        if not erc_result:
+            return
+
+    def parse_details(finding):
+        # Extracts the component reference and a cleaned-up location/pin string from the finding details
+        symbol_ref = finding.get("symbol_ref", "")
+        details = finding.get("details", [])
+        
+        if not details:
+            return symbol_ref or "-", "-"
+            
+        detail_str = details[0] if isinstance(details, list) else str(details)
+        
+        # Regex to extract coordinate patterns like @(127.00 mm, 66.04 mm)
+        coord_match = re.search(r"@\([^)]+\)", detail_str)
+        coords = coord_match.group(0) if coord_match else ""
+        
+        # Regex to extract pin designations like Pin 1 or Pin K
+        pin_match = re.search(r"Pin\s+\w+", detail_str)
+        pin = pin_match.group(0) if pin_match else ""
+        
+        location = f"{pin} {coords}".strip()
+        return symbol_ref or "-", location or detail_str
+
+    if isinstance(erc_result, dict):
+        table = Table(
+            title="ERC", 
+            show_header=True, 
+            header_style="bright_black", 
+            width=80,
+            title_justify="left"
+        )
+        table.add_column("status", width=15, no_wrap=True)
+        table.add_column("component", width=12, no_wrap=True)
+        table.add_column("message", no_wrap=True)
+        table.add_column("details", style="dim white", no_wrap=True)
+
+        def add_findings(findings, label, color):
+            for f in findings:
+                msg = f.get("message", str(f))
+                comp, loc = parse_details(f)
+                table.add_row(
+                    f"[{color}]{label}[/{color}]", 
+                    f"[{color}]{comp}[/{color}]", 
+                    msg, 
+                    loc
+                )
+
+        add_findings(erc_result.get("new_errors", []), "New Error", "bold red")
+        add_findings(erc_result.get("new_warnings", []), "New Warning", "yellow")
+        add_findings(erc_result.get("fixed_errors", []), "Fixed Error", "bold green")
+        add_findings(erc_result.get("fixed_warnings", []), "Fixed Warning", "green")
+
+        _console.print(table)
+            
+    elif isinstance(erc_result, list):
+        table = Table(
+            title="erc findings", 
+            show_header=True, 
+            header_style="bright_black", 
+            width=80
+        )
+        table.add_column("severity", width=12, no_wrap=True)
+        table.add_column("component", width=12, no_wrap=True)
+        table.add_column("message", no_wrap=True)
+        table.add_column("details", style="dim white", no_wrap=True)
+
+        for f in erc_result:
+            severity = f.get("severity", "unknown").upper()
+            color = "bold red" if "error" in severity.lower() else "yellow"
+            msg = f.get("message", str(f))
+            comp, loc = parse_details(f)
+            table.add_row(
+                f"[{color}]{severity}[/{color}]", 
+                f"[{color}]{comp}[/{color}]", 
+                msg, 
+                loc
+            )
+
+        _console.print(table)
 
 
 
@@ -1128,3 +1218,73 @@ def raw_title(changes: dict) -> None:
             status = c["status"]
             mark = "+" if status == "added" else "-" if status == "removed" else "~"
             print(f"{mark}\tcomment\t{c['old']}\t{c['new']}")
+
+
+def raw_erc(erc_result) -> None:
+    # Description: Formats and outputs the ERC check results in a tab-separated raw format for CLI processing
+    if not erc_result:
+        return
+
+    def parse_details(finding):
+        # Description: Extracts the component reference and location/pin string from the finding details
+        symbol_ref = finding.get("symbol_ref", "")
+        details = finding.get("details", [])
+        
+        if not details:
+            return symbol_ref or "-", "-"
+            
+        detail_str = details[0] if isinstance(details, list) else str(details)
+        
+        # Regex to extract coordinate patterns like @(127.00 mm, 66.04 mm)
+        coord_match = re.search(r"@\([^)]+\)", detail_str)
+        coords = coord_match.group(0) if coord_match else ""
+        
+        # Regex to extract pin designations like Pin 1 or Pin K
+        pin_match = re.search(r"Pin\s+\w+", detail_str)
+        pin = pin_match.group(0) if pin_match else ""
+        
+        location = f"{pin} {coords}".strip()
+        return symbol_ref or "-", location or detail_str
+
+    if isinstance(erc_result, dict):
+        new_err = len(erc_result.get("new_errors", []))
+        new_warn = len(erc_result.get("new_warnings", []))
+        fixed_err = len(erc_result.get("fixed_errors", []))
+        fixed_warn = len(erc_result.get("fixed_warnings", []))
+        total = new_err + new_warn + fixed_err + fixed_warn
+
+        if total == 0:
+            return
+
+        print("\n# table: erc")
+        print(f"# summary: {total} Findings: +{new_err}err, +{new_warn}warn, -{fixed_err}err, -{fixed_warn}warn")
+        print("status\tcomponent\tmessage\tdetails")
+
+        def print_findings(findings, label):
+            for f in findings:
+                msg = f.get("message", str(f))
+                comp, loc = parse_details(f)
+                print(f"{label}\t{comp}\t{msg}\t{loc}")
+
+        print_findings(erc_result.get("new_errors", []), "new_error")
+        print_findings(erc_result.get("new_warnings", []), "new_warning")
+        print_findings(erc_result.get("fixed_errors", []), "fixed_error")
+        print_findings(erc_result.get("fixed_warnings", []), "fixed_warning")
+
+    elif isinstance(erc_result, list):
+        if not erc_result:
+            return
+
+        total = len(erc_result)
+        err_count = sum(1 for f in erc_result if "error" in f.get("severity", "").lower())
+        warn_count = total - err_count
+
+        print("\n# table: erc")
+        print(f"# summary: {total} Findings: {err_count} errors, {warn_count} warnings")
+        print("status\tcomponent\tmessage\tdetails")
+
+        for f in erc_result:
+            severity = f.get("severity", "unknown").lower()
+            msg = f.get("message", str(f))
+            comp, loc = parse_details(f)
+            print(f"{severity}\t{comp}\t{msg}\t{loc}")
