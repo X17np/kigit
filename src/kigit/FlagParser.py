@@ -13,11 +13,7 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         arguments.t = True
         arguments.y = True
         arguments.s = True
-
-    if arguments.verbose == True:
-        not_verbose = None
-    else:
-        not_verbose = True
+        arguments.e = True
 
     return SchemaDisplaySetting(
         raw = arguments.raw,
@@ -25,16 +21,17 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         title = arguments.t,
         symbol = arguments.y,
         subsheet = arguments.s,
+        erc= arguments.e,
         
-        value = not_verbose,
-        reference = not_verbose,
-        position = not_verbose,
-        rotation = not_verbose,
-        footprint = not_verbose,
-        description = not_verbose,
-        dnp = not_verbose,
-        in_bom = not_verbose,
-        on_board = not_verbose,
-        added_sym = not_verbose,
-        removed_sym = not_verbose
+        value = True,
+        reference = True,
+        position = True,
+        rotation = True,
+        footprint = True,
+        description = True,
+        dnp = True,
+        in_bom = True,
+        on_board = True,
+        added_sym = True,
+        removed_sym = True
     )

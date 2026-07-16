@@ -56,6 +56,7 @@ class SchemaDisplaySetting:
         title: bool,
         symbol: bool,
         subsheet: bool,
+        erc: bool,
         # when this is true it gives a computer readable text output for piping into other tools
         raw: bool, 
 
@@ -69,6 +70,7 @@ class SchemaDisplaySetting:
         self.title = title
         self.subsheet = subsheet
         self.raw = raw
+        self.erc = erc
         
         # filter // IGNORE
         self.value = value
