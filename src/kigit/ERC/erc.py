@@ -8,8 +8,13 @@ def extract_erc(file: str) -> str:
     try:
         assert isinstance(file, str), "input for function extract_erc must be a string"
 
-        schema = os.path.abspath(file + ".kicad_sch")
-        report = os.path.abspath(file + "-erc.rpt")
+        if file.endswith(".kicad_sch"):
+            schema = os.path.abspath(file)
+            # Remove the last 10 characters (".kicad_sch") and append "-erc.rpt"
+            report = os.path.abspath(file[:-10] + "-erc.rpt")
+        else:
+            schema = os.path.abspath(file + ".kicad_sch")
+            report = os.path.abspath(file + "-erc.rpt")
 
         if shutil.which("kicad-cli"):
             base_cmd = ["kicad-cli"]
