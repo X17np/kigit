@@ -5,6 +5,7 @@ from . import Wire_Parser as wp
 from . import Title_Parser as tp
 from . import Format_Comparison as format
 from .Classes import *
+from ..ERC import erc_compare as ERC
 
 from kigit.error_handling import *
 
@@ -45,8 +46,62 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
                                  symbols_changes, subsheets_changes, wires_changes, title_changes,
                                  display_settings)
 
+        # Run and format ERC verification if enabled
+        if display_settings.erc:
+            console = Console()
+            with console.status("[red]Running electric rule check on the two files (This can take around 10 seconds)...[/red]"):
+                erc_result = ERC.erc_compare(commit_before, commit_after, schema_name)
+            
+            format_erc(erc_result)
+
     except Exception as exc:
         print_error(f"{exc}")
+
+def format_erc(erc_result):
+    # Description: Formats and outputs the ERC check results using rich tables
+    from rich.console import Console
+    from rich.table import Table
+
+    console = Console()
+    if not erc_result:
+        console.print("[bold green]No ERC changes or issues found.[/bold green]")
+        return
+
+    if isinstance(erc_result, dict):
+        table = Table(title="ERC Comparison Results", show_header=True, header_style="bold magenta")
+        table.add_column("Type", style="cyan")
+        table.add_column("Message", style="white")
+
+        def add_findings(findings, label, color):
+            for f in findings:
+                msg = f.get("message", str(f))
+                table.add_row(f"[{color}]{label}[/{color}]", msg)
+
+        add_findings(erc_result.get("new_errors", []), "New Error", "bold red")
+        add_findings(erc_result.get("new_warnings", []), "New Warning", "yellow")
+        add_findings(erc_result.get("fixed_errors", []), "Fixed Error", "bold green")
+        add_findings(erc_result.get("fixed_warnings", []), "Fixed Warning", "green")
+
+        if table.row_count > 0:
+            console.print(table)
+        else:
+            console.print("[bold green]No ERC differences found between commits.[/bold green]")
+            
+    elif isinstance(erc_result, list):
+        table = Table(title="ERC Findings", show_header=True, header_style="bold magenta")
+        table.add_column("Severity", style="cyan")
+        table.add_column("Message", style="white")
+
+        for f in erc_result:
+            severity = f.get("severity", "unknown").upper()
+            color = "red" if "error" in severity.lower() else "yellow"
+            msg = f.get("message", str(f))
+            table.add_row(f"[{color}]{severity}[/{color}]", msg)
+
+        if table.row_count > 0:
+            console.print(table)
+        else:
+            console.print("[bold green]No ERC issues found.[/bold green]")
 
 
 def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) -> dict:

@@ -262,7 +262,7 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
 
 
 def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> None:
-    if display_settings is None:
+    if display_settings.symbol is None:
         return
 
     added_count = changes.get("added_count", 0)
