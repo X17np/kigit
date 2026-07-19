@@ -9,9 +9,9 @@ from kigit.FlagParser import parse_detail_flags
 def main():
     parser = argparse.ArgumentParser(description="A tool to get the diff of KiCad files.")
     parser.add_argument("c1", type=str, help="Optional. Identifier of the first commit. Will use HEAD if not specified", default=None, nargs="?")
-    parser.add_argument("c2", type=str, help="Optional. Identifier of the second commit.", default=None, nargs="?")
+    parser.add_argument("c2", type=str, help="Optional. Identifier of the second commit. Will use Working Directory if not specified", default=None, nargs="?")
     parser.add_argument("--file", type=str, help="Optional, will choose file in working directory if not specified. Name of the file to compare without extension. (example.kicad_sch -> example)")
-    parser.add_argument("-e", action="store_true", help="Optional. Uses KiCad CLI to perform an ERC on the local file. Report saved to <filename>-erc.rpt")
+    parser.add_argument("-e", action="store_true", help="Optional. Uses KiCad CLI to perform an ERC comparison to idetify errors.")
     
     group_w = parser.add_mutually_exclusive_group()
     group_w.add_argument("-w", "--wires", dest="w", action="store_false", default=None, help="Show collapsed details for wires.")
@@ -26,11 +26,11 @@ def main():
     group_t.add_argument("-T", "--Titles", dest="t", action="store_true", default=None, help="Show full details for titles.")
 
     group_t = parser.add_mutually_exclusive_group()
-    group_t.add_argument("-s", "--subsheets", dest="s", action="store_false", default=None, help="Show collapsed details for titles.")
-    group_t.add_argument("-S", "--Subsheets", dest="s", action="store_true", default=None, help="Show full details for titles.")
+    group_t.add_argument("-s", "--subsheets", dest="s", action="store_false", default=None, help="Show collapsed details for Subsheets.")
+    group_t.add_argument("-S", "--Subsheets", dest="s", action="store_true", default=None, help="Show full details for Subsheets.")
 
-    parser.add_argument("-v", "--verbose", action="store_true", help="Show exhaustive details.")
-    parser.add_argument("-r", "--raw", action="store_true", help="Gives raw output without any formatting.")
+    #parser.add_argument("-v", "--verbose", action="store_true", help="Show exhaustive details.")
+    parser.add_argument("-r", "--raw", action="store_true", help="Gives raw output formatted in Tab-Separated Values (TSV).")
     args = parser.parse_args()
 
     file = args.file
