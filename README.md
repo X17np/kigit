@@ -1,6 +1,3 @@
-Hier ist das aktualisierte und bereinigte `README.md` für dein GitHub-Repository, direkt kopierbar als Code-Block:
-
-```markdown
 # KiCad Diff Tool
 
 A command-line interface (CLI) tool to calculate and compare differences in KiCad schematic files. This tool uses Git to compare your local uncommitted files against a specific commit, or to compare two different commits. It parses the schematic S-expressions to track **added, removed, and moved wires** as well as **added, removed, and modified symbols**.
