@@ -97,19 +97,19 @@ kigit2 --raw
 
 ## Command Line Arguments
 
-| Argument | Description | Required | Default |
-| --- | --- | --- | --- |
-| `-h`, `--help` | Shows the help message and exits. | No |  |
-| `c1` | *(Positional)* Identifier of the first commit (the "before" state). Will use `HEAD` if not specified. | No | `None` |
-| `c2` | *(Positional)* Identifier of the second commit (the "after" state). If omitted, the tool uses the uncommitted file in your working directory. | No | `None` |
-| `--file` | Name of the schematic file to compare **without the extension** (e.g., `example.kicad_sch` -> `example`). If omitted, the tool will automatically choose a file in the working directory. | No | `None` |
-| `-e` | Uses the KiCad CLI to perform an ERC comparison to identify newly introduced and fixed errors. Output is printed to the terminal. | No | `False` |
-| `-r`,   `--raw` | Gives raw output formatted in Tab-Separated Values (TSV). Overrides detail/collapse flags. | No | `False` |
-| `-w` | Show collapsed details for wires. | No |  |
-| `-W` | Show full details for wires. | No | Active |
-| `-y` | Show collapsed details for symbols. | No |  |
-| `-Y` | Show full details for symbols. | No | Active |
-| `-t` | Show collapsed details for titles. | No |  |
-| `-T` | Show full details for titles. | No | Active |
-| `-s` | Show collapsed details for subsheets. | No |  |
-| `-S` | Show full details for subsheets. | No | Active |
+| Argument | Description | Default |
+| --- | --- | --- |
+| `-h`, `--help` | Shows the help message and exits. | |
+| `c1` | *(Positional)* Identifier of the first commit (the "before" state). Will use `HEAD` if not specified. | `HEAD` |
+| `c2` | *(Positional)* Identifier of the second commit (the "after" state). If omitted, the tool uses the uncommitted file in your working directory. | `Working Dir` |
+| `--file` | Name of the schematic file to compare **without the extension** (e.g., `example.kicad_sch` -> `example`). If omitted, the tool will automatically choose a file in the working directory. | |
+| `-e` | Uses the KiCad CLI to perform an ERC comparison to identify newly introduced and fixed errors. Output is printed to the terminal. | `Disabled` |
+| `-r`,   `--raw` | Gives raw output formatted in Tab-Separated Values (TSV). Overrides detail/collapse flags. | `Disabled` |
+| `-w` | Show collapsed details for wires. | |
+| `-W` | Show full details for wires. | Active |
+| `-y` | Show collapsed details for symbols. |  |
+| `-Y` | Show full details for symbols. | Active |
+| `-t` | Show collapsed details for titles. | |
+| `-T` | Show full details for titles. | Active |
+| `-s` | Show collapsed details for subsheets. | |
+| `-S` | Show full details for subsheets. | Active |
