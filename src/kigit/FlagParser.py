@@ -14,7 +14,7 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         arguments.y = True
         arguments.s = True
 
-    print(arguments.e)
+
     return SchemaDisplaySetting(
         raw = arguments.raw,
         wire = arguments.w,
