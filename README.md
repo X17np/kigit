@@ -104,12 +104,12 @@ kigit2 --raw
 | `c2` | *(Positional)* Identifier of the second commit (the "after" state). If omitted, the tool uses the uncommitted file in your working directory. | No | `None` |
 | `--file` | Name of the schematic file to compare **without the extension** (e.g., `example.kicad_sch` -> `example`). If omitted, the tool will automatically choose a file in the working directory. | No | `None` |
 | `-e` | Uses the KiCad CLI to perform an ERC comparison to identify newly introduced and fixed errors. Output is printed to the terminal. | No | `False` |
-| `-r`, `--raw` | Gives raw output formatted in Tab-Separated Values (TSV). Overrides detail/collapse flags. | No | `False` |
-| `-w`, `--wires` | Show collapsed details for wires. | No |  |
-| `-W`, `--Wires` | Show full details for wires. | No | Active |
-| `-y`, `--symbols` | Show collapsed details for symbols. | No |  |
-| `-Y`, `--Symbols` | Show full details for symbols. | No | Active |
-| `-t`, `--titles` | Show collapsed details for titles. | No |  |
-| `-T`, `--Titles` | Show full details for titles. | No | Active |
-| `-s`, `--subsheets` | Show collapsed details for subsheets. | No |  |
-| `-S`, `--Subsheets` | Show full details for subsheets. | No | Active |
+| `-r`,   `--raw` | Gives raw output formatted in Tab-Separated Values (TSV). Overrides detail/collapse flags. | No | `False` |
+| `-w` | Show collapsed details for wires. | No |  |
+| `-W` | Show full details for wires. | No | Active |
+| `-y` | Show collapsed details for symbols. | No |  |
+| `-Y` | Show full details for symbols. | No | Active |
+| `-t` | Show collapsed details for titles. | No |  |
+| `-T` | Show full details for titles. | No | Active |
+| `-s` | Show collapsed details for subsheets. | No |  |
+| `-S` | Show full details for subsheets. | No | Active |
