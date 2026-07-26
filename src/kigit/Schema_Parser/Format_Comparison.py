@@ -316,14 +316,12 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     raw_rows = []
 
     # 1. Removed Symbols
-    if display_settings.removed_sym:
-        for s in changes.get("removed", []):
-            raw_rows.append(("[red]-[/red]", f"[red]{s.reference}[/red]", f"{s.value}", "removed", "[red]old[/red]", ""))
-
+    for s in changes.get("removed", []):
+        raw_rows.append(("[red]-[/red]", f"[red]{s.reference}[/red]", f"{s.value}", "removed", "[red]old[/red]", ""))
+ 
     # 2. Added Symbols
-    if display_settings.added_sym:
-        for s in changes.get("added", []):
-            raw_rows.append(("[green]+[/green]", f"[green]{s.reference}[/green]", f"{s.value}", "added", "", "[green]new[/green]"))
+    for s in changes.get("added", []):
+        raw_rows.append(("[green]+[/green]", f"[green]{s.reference}[/green]", f"{s.value}", "added", "", "[green]new[/green]"))
 
     # 3. Modified Symbols
     for mod in changes.get("modified", []):
@@ -331,25 +329,25 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
         new = mod["new"]
         
         mod_list = []
-        if mod.get("ref_changed") and display_settings.reference:
+        if mod.get("ref_changed"):
             mod_list.append(("ref", str(old.reference), str(new.reference)))
-        if mod.get("val_changed") and display_settings.value:
+        if mod.get("val_changed"):
             mod_list.append(("value", str(old.value), str(new.value)))
-        if mod.get("pos_changed") and display_settings.position:
+        if mod.get("pos_changed"):
             mod_list.append(("pos", _clean_coord(old.position), _clean_coord(new.position)))
-        if mod.get("rot_changed") and display_settings.rotation:
+        if mod.get("rot_changed"):
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
             mod_list.append(("rot", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
-        if mod.get("fp_changed") and display_settings.footprint:
+        if mod.get("fp_changed"):
             mod_list.append(("footp", str(old.footprint), str(new.footprint)))
-        if mod.get("desc_changed") and display_settings.description:
+        if mod.get("desc_changed"):
             mod_list.append(("description", str(old.description), str(new.description)))
-        if mod.get("dnp_changed") and display_settings.dnp:
+        if mod.get("dnp_changed"):
             mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
-        if mod.get("in_bom_changed") and display_settings.in_bom:
+        if mod.get("in_bom_changed"):
             mod_list.append(("bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
-        if mod.get("on_board_changed") and display_settings.on_board:
+        if mod.get("on_board_changed"):
             mod_list.append(("board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
 
         if not mod_list:
