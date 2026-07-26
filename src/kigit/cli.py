@@ -3,7 +3,6 @@ import sys
 
 from kigit.Schema_Parser import Compare_Schema
 from kigit.FileFinder import findfile
-from kigit.ERC.erc import extract_erc
 from kigit.FlagParser import parse_detail_flags
 
 def main():
@@ -31,6 +30,7 @@ def main():
 
     #parser.add_argument("-v", "--verbose", action="store_true", help="Show exhaustive details.")
     parser.add_argument("-r", "--raw", action="store_true", help="Gives raw output formatted in Tab-Separated Values (TSV).")
+    parser.add_argument("-c", "--csv", action="store_true", help="Gives output formatted in CSV.")
     args = parser.parse_args()
 
     file = args.file

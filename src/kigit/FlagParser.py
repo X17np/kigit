@@ -16,22 +16,13 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
 
 
     return SchemaDisplaySetting(
-        raw = arguments.raw,
         wire = arguments.w,
         title = arguments.t,
         symbol = arguments.y,
         subsheet = arguments.s,
+
         erc= arguments.e,
-        
-        value = True,
-        reference = True,
-        position = True,
-        rotation = True,
-        footprint = True,
-        description = True,
-        dnp = True,
-        in_bom = True,
-        on_board = True,
-        added_sym = True,
-        removed_sym = True
+
+        raw = arguments.raw,
+        csv = arguments.csv
     )
