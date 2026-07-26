@@ -315,7 +315,7 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
         f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
         f"{metrics_str_trunc}[grey50])[/grey50]"
     )
-    _console.print(header_str)
+    _console.print(header_str, end="")
 
     if not display_settings.symbol:
         return
@@ -418,7 +418,7 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
         aligned_rows = _align_decimal_columns(raw_rows, 3, {"pos", "rot"}, [4, 5])
         for r in aligned_rows:
             table.add_row(*r)
-        _console.print(table)
+        _console.print(table, end="")
 
 def format_subsheets(changes: dict, show_subsheet: bool) -> None:
     if show_subsheet is None:
@@ -463,7 +463,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         f"[{COLOR_MODIFIED}]~{modified_count}[/{COLOR_MODIFIED}]"
         f"{metrics_str_trunc}[grey50])[/grey50]"
     )
-    _console.print(header_str)
+    _console.print(header_str, end="")
 
     if not show_subsheet:
         return
@@ -601,7 +601,7 @@ def format_subsheets(changes: dict, show_subsheet: bool) -> None:
         aligned_rows = _align_decimal_columns(raw_rows, 3, {"pos", "size"}, [4, 5])
         for r in aligned_rows:
             table.add_row(*r)
-        _console.print(table)
+        _console.print(table, end="")
 
 
 def format_wires(changes: dict, display_setting: bool) -> None:
@@ -627,7 +627,7 @@ def format_wires(changes: dict, display_setting: bool) -> None:
         f"[red]-{removed_count}[/red] "
         f"[{COLOR_MODIFIED}]~{moved_count}[/{COLOR_MODIFIED}][grey50])[/grey50]"
     )
-    _console.print(header_str)
+    _console.print(header_str, end="")
 
     if not display_setting:
         return
@@ -753,7 +753,7 @@ def format_wires(changes: dict, display_setting: bool) -> None:
         for r in aligned_rows:
             table.add_row(*r)
 
-    _console.print(table)
+    _console.print(table, end="")
 
 
 def format_title(changes: dict, display_setting: bool) -> None:
@@ -826,7 +826,7 @@ def format_title(changes: dict, display_setting: bool) -> None:
         header_raw = _truncate_text(header_raw, 80)
 
     header_str = f"[bold][white]TITLE[/white][/bold][grey50] ([/grey50]{'[grey50], [/grey50]'.join(items)}[grey50])[/grey50]"
-    _console.print(header_str)
+    _console.print(header_str, end="")
 
     if not display_setting:
         return
@@ -856,7 +856,7 @@ def format_title(changes: dict, display_setting: bool) -> None:
         for r in raw_rows:
             table.add_row(*r)
 
-    _console.print(table)
+    _console.print(table, end="")
 
 def format_erc(erc_result):
     # Description: Formats and outputs the ERC check results using a detailed rich table
@@ -899,12 +899,14 @@ def format_erc(erc_result):
             show_header=True, 
             header_style="bright_black", 
             width=80,
-            title_justify="left"
+            title_justify="left",
+            box=SQUARE,
+            border_style="grey50"
         )
         table.add_column("status", width=15, no_wrap=True)
         table.add_column("component", width=12, no_wrap=True)
         table.add_column("message", no_wrap=True)
-        table.add_column("details", style="dim white", no_wrap=True)
+        table.add_column("details", style="white", no_wrap=True)
 
         def add_findings(findings, label, color):
             for f in findings:
@@ -917,28 +919,30 @@ def format_erc(erc_result):
                     loc
                 )
 
-        add_findings(erc_result.get("new_errors", []), "New Error", "bold red")
+        add_findings(erc_result.get("new_errors", []), "New Error", "red")
         add_findings(erc_result.get("new_warnings", []), "New Warning", "yellow")
-        add_findings(erc_result.get("fixed_errors", []), "Fixed Error", "bold green")
+        add_findings(erc_result.get("fixed_errors", []), "Fixed Error", "green")
         add_findings(erc_result.get("fixed_warnings", []), "Fixed Warning", "green")
 
-        _console.print(table)
+        _console.print(table, end="")
             
     elif isinstance(erc_result, list):
         table = Table(
             title="erc findings", 
             show_header=True, 
             header_style="bright_black", 
-            width=80
+            width=80,
+            box=SQUARE,
+            border_style="grey50"
         )
         table.add_column("severity", width=12, no_wrap=True)
         table.add_column("component", width=12, no_wrap=True)
         table.add_column("message", no_wrap=True)
-        table.add_column("details", style="dim white", no_wrap=True)
+        table.add_column("details", style="white", no_wrap=True)
 
         for f in erc_result:
             severity = f.get("severity", "unknown").upper()
-            color = "bold red" if "error" in severity.lower() else "yellow"
+            color = "red" if "error" in severity.lower() else "yellow"
             msg = f.get("message", str(f))
             comp, loc = parse_details(f)
             table.add_row(
@@ -948,7 +952,7 @@ def format_erc(erc_result):
                 loc
             )
 
-        _console.print(table)
+        _console.print(table, end="")
 
 
 
