@@ -39,18 +39,17 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
         subsheets_changes = compare_subsheets(commit1["Subsheets"], commit2["Subsheets"])
         wires_changes = compare_wires(commit1["Wires"], commit2["Wires"])
         title_changes = compare_title(commit1["Title"], commit2["Title"])
-        
+
         format.format_comparison(schema_name, commit1['Label'], commit2['Label'],
                                  symbols_changes, subsheets_changes, wires_changes, title_changes,
                                  display_settings)
 
         # Run and format ERC verification if enabled
         if display_settings.erc:
-            console = Console()
-            with console.status("[red]Running electric rule check on the two files (This can take around 10 seconds)...[/red]"):
+            # Use shared console instance from format module to avoid line-buffer conflicts
+            with format._console.status("[red]Running electric rule check on the two files (This can take around 10 seconds)...[/red]"):
                 erc_result = ERC.erc_compare(commit_before, commit_after, schema_name)
-            
-            # Prüfen, ob das ERC-Ergebnis Inhalt hat (falls erc_result eine Liste/Dict ist)
+
             has_erc_changes = bool(erc_result) if erc_result is not None else False
 
             if has_erc_changes:

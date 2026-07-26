@@ -230,7 +230,6 @@ def format_comparison(schema_name, commit_label1, commit_label2, symbols_changes
         print(f"# file: {schema_name}")
         print(f"# commits: {commit_label1} (old)\t{commit_label2} (new)")
         
-        # Aufrufe ohne Display-Settings
         raw_symbols(symbols_changes)
         raw_subsheets(subsheets_changes)
         raw_wires(wires_changes)
