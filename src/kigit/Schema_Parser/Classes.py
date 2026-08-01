@@ -58,12 +58,10 @@ class SchemaDisplaySetting:
         title: bool,
         symbol: bool,
         subsheet: bool,
+        erc: bool,
         # when this is true it gives a computer readable text output for piping into other tools
-        raw: bool, 
-
-        #filter symbols: IGNORE
-        value: bool, reference: bool, position: bool, rotation: bool, footprint: bool, description: bool, 
-        dnp: bool, in_bom: bool, on_board: bool, added_sym:bool, removed_sym:bool
+        raw: bool,
+        csv: bool,
         ):
 
         self.wire = wire
@@ -71,18 +69,7 @@ class SchemaDisplaySetting:
         self.title = title
         self.subsheet = subsheet
         self.raw = raw
-        
-        # filter // IGNORE
-        self.value = value
-        self.reference = reference
-        self.position = position
-        self.rotation = rotation
-        self.footprint = footprint
-        self.description = description
-        self.dnp = dnp
-        self.in_bom = in_bom
-        self.on_board = on_board
-        self.added_sym = added_sym
-        self.removed_sym = removed_sym
+        self.csv = csv
+        self.erc = erc
 
 

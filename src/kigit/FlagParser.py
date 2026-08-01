@@ -7,29 +7,22 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
     Lowercase -> False (Collapsed detail)
     Missing   -> None (No detail)
     """
-    # Safety fallback in case flags_str is somehow None or empty
-    if not flags_str:
-        flags_str = "WTY" #"WyDtS"
     
-    if arguments.v == True:
-        verbose = True
-    else:
-        verbose = None
+    if arguments.w == None and arguments.t == None and arguments.y == None and arguments.s == None:
+        arguments.w = True
+        arguments.t = True
+        arguments.y = True
+        arguments.s = True
+
 
     return SchemaDisplaySetting(
         wire = arguments.w,
         title = arguments.t,
-        symbol = arguments.s,
-        subsheet = verbose,
-        value = verbose,
-        reference = verbose,
-        position = verbose,
-        rotation = verbose,
-        footprint = verbose,
-        description = verbose,
-        dnp = verbose,
-        in_bom = verbose,
-        on_board = verbose,
-        added_sym = verbose,
-        removed_sym = verbose
+        symbol = arguments.y,
+        subsheet = arguments.s,
+
+        erc= arguments.e,
+
+        raw = arguments.raw,
+        csv = arguments.csv
     )

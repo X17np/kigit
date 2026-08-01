@@ -5,6 +5,7 @@ from . import Wire_Parser as wp
 from . import Title_Parser as tp
 from . import Format_Comparison as format
 from .Classes import *
+from ..ERC import erc_compare as ERC
 
 from kigit.error_handling import *
 
@@ -33,20 +34,33 @@ def compare_commits(commit_before, commit_after, schema_name, display_settings: 
         commit1 = get_info_from_schema(commit_before, schema_name)
         commit2 = get_info_from_schema(commit_after, schema_name)
 
-        # TODO: Implement future schema flag logic here (display_settings.schema)
-
         # Pre-calculate changes to check if anything has changed globally
         symbols_changes = compare_symbols(commit1["Symbols"], commit2["Symbols"])
         subsheets_changes = compare_subsheets(commit1["Subsheets"], commit2["Subsheets"])
         wires_changes = compare_wires(commit1["Wires"], commit2["Wires"])
         title_changes = compare_title(commit1["Title"], commit2["Title"])
-        
-        format.format_comparison(schema_name,commit1['Label'],commit2['Label'],
+
+        format.format_comparison(schema_name, commit1['Label'], commit2['Label'],
                                  symbols_changes, subsheets_changes, wires_changes, title_changes,
                                  display_settings)
 
+        # Run and format ERC verification if enabled
+        if display_settings.erc:
+            # Use shared console instance from format module to avoid line-buffer conflicts
+            with format._console.status("[red]Running electric rule check on the two files (This can take around 10 seconds)...[/red]"):
+                erc_result = ERC.erc_compare(commit_before, commit_after, schema_name)
+
+            has_erc_changes = bool(erc_result) if erc_result is not None else False
+
+            if has_erc_changes:
+                if display_settings.raw:
+                    format.raw_erc(erc_result)
+                else:
+                    format.format_erc(erc_result)
+
     except Exception as exc:
         print_error(f"{exc}")
+
 
 
 def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) -> dict:
@@ -145,7 +159,7 @@ def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subs
     name_changes = 0
     file_changes = 0
     position_changes = 0
-    rotation_changes = 0
+    size_changes = 0
     modified_subsheets = []
 
     for uid in common:
@@ -155,21 +169,21 @@ def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subs
         name_changed = old.sheetname != new.sheetname
         file_changed = old.sheetfile != new.sheetfile
         pos_changed = old.position != new.position
-        rot_changed = old.rotation != new.rotation
+        size_changed = old.size != new.size
 
         if name_changed: name_changes += 1
         if file_changed: file_changes += 1
         if pos_changed: position_changes += 1
-        if rot_changed: rotation_changes += 1
+        if size_changed: size_changes += 1
 
-        if any([name_changed, file_changed, pos_changed, rot_changed]):
+        if any([name_changed, file_changed, pos_changed, size_changed]):
             modified_subsheets.append({
                 "old": old,
                 "new": new,
                 "name_changed": name_changed,
                 "file_changed": file_changed,
                 "pos_changed": pos_changed,
-                "rot_changed": rot_changed
+                "size_changed": size_changed
             })
 
     return {
@@ -178,7 +192,7 @@ def compare_subsheets(old_subsheets: List["Subsheet"], new_subsheets: List["Subs
         "name_changes": name_changes,
         "file_changes": file_changes,
         "position_changes": position_changes,
-        "rotation_changes": rotation_changes,
+        "size_changes": size_changes,
         "added": [new_map[uid] for uid in added],
         "removed": [old_map[uid] for uid in removed],
         "modified": modified_subsheets
