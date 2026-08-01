@@ -110,6 +110,7 @@ def create_symbol(symbol_tokens):
     - the symbol in_bom status
     - the symbol on_board status
     - the symbol dnp status
+    - any custom properties of the symbol
     """
     value = read_property_value(symbol_tokens, "Value")
     reference = read_property_value(symbol_tokens, "Reference")
