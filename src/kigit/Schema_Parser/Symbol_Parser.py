@@ -121,8 +121,9 @@ def create_symbol(symbol_tokens):
     in_bom = read_symbol_in_bom(symbol_tokens)
     on_board = read_symbol_on_board(symbol_tokens)
     dnp = read_symbol_dnp(symbol_tokens)
+    custom_properties = read_custom_properties(symbol_tokens)
 
-    return classes.Symbol(value, reference, uuid, position, rotation, footprint, description, in_bom, on_board, dnp)
+    return classes.Symbol(value, reference, uuid, position, rotation, footprint, description, in_bom, on_board, dnp, custom_properties)
 
 
 def read_property_value(symbol_tokens, property_name):
@@ -342,3 +343,38 @@ def read_symbol_dnp(symbol_tokens):
         index += 1
 
     return False
+
+def read_custom_properties(symbol_tokens):
+    """
+    Read all symbol properties which are not stored directly in the Symbol class.
+
+    Known properties like Value, Reference, Footprint and Description are ignored.
+    All other properties are stored in a dictionary.
+    """
+
+    known_properties = {
+        "Reference",
+        "Value",
+        "Footprint",
+        "Description"
+    }
+
+    custom_properties = {}
+
+    index = 0
+
+    while index < len(symbol_tokens) - 4:
+
+        if (
+            symbol_tokens[index] == "("
+            and symbol_tokens[index + 1] == "property"
+        ):
+            property_name = symbol_tokens[index + 2]
+            property_value = symbol_tokens[index + 3]
+
+            if property_name not in known_properties:
+                custom_properties[property_name] = property_value
+
+        index += 1
+
+    return custom_properties

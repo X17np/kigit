@@ -11,6 +11,7 @@ class Symbol:
         in_bom: bool = False,
         on_board: bool = False,
         dnp: bool = False,
+        custom_properties: dict = None
     ):
         self.value = value
         self.reference = reference
@@ -22,6 +23,7 @@ class Symbol:
         self.in_bom = in_bom
         self.on_board = on_board
         self.dnp = dnp
+        self.custom_properties = custom_properties if custom_properties is not None else {}
 
 class Wire:
     def __init__(self, uuid: str, start: tuple, end: tuple):
