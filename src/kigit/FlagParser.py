@@ -24,5 +24,5 @@ def parse_detail_flags(arguments) -> SchemaDisplaySetting:
         erc= arguments.e,
 
         raw = arguments.raw,
-        csv = arguments.csv
+        #csv = arguments.csv
     )

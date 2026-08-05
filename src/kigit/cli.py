@@ -30,7 +30,7 @@ def main():
 
     #parser.add_argument("-v", "--verbose", action="store_true", help="Show exhaustive details.")
     parser.add_argument("-r", "--raw", action="store_true", help="Gives raw output formatted in Tab-Separated Values (TSV).")
-    parser.add_argument("-c", "--csv", action="store_true", help="Gives output formatted in CSV.")
+    #parser.add_argument("-c", "--csv", action="store_true", help="Gives output formatted in CSV.")
     args = parser.parse_args()
 
     file = args.file

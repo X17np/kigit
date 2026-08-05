@@ -61,7 +61,7 @@ class SchemaDisplaySetting:
         erc: bool,
         # when this is true it gives a computer readable text output for piping into other tools
         raw: bool,
-        csv: bool,
+        #csv: bool,
         ):
 
         self.wire = wire
@@ -69,7 +69,7 @@ class SchemaDisplaySetting:
         self.title = title
         self.subsheet = subsheet
         self.raw = raw
-        self.csv = csv
+        #self.csv = csv
         self.erc = erc
 
 
