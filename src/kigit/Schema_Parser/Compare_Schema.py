@@ -83,6 +83,7 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
     in_bom_changes = 0
     on_board_changes = 0
     dnp_changes = 0
+    custom_changes = 0
     modified_symbols = []
 
     for uid in common:
@@ -99,6 +100,40 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         on_board_changed = old.on_board != new.on_board
         dnp_changed = old.dnp != new.dnp
 
+        # Track custom properties differences
+        old_custom = old.custom_properties or {}
+        new_custom = new.custom_properties or {}
+        custom_prop_changes = []
+        all_custom_keys = sorted(set(old_custom.keys()) | set(new_custom.keys()))
+
+        for key in all_custom_keys:
+            in_old = key in old_custom
+            in_new = key in new_custom
+            if in_old and in_new:
+                if old_custom[key] != new_custom[key]:
+                    custom_prop_changes.append({
+                        "key": key,
+                        "status": "modified",
+                        "old": str(old_custom[key]),
+                        "new": str(new_custom[key])
+                    })
+            elif not in_old and in_new:
+                custom_prop_changes.append({
+                    "key": key,
+                    "status": "added",
+                    "old": "",
+                    "new": str(new_custom[key])
+                })
+            elif in_old and not in_new:
+                custom_prop_changes.append({
+                    "key": key,
+                    "status": "removed",
+                    "old": str(old_custom[key]),
+                    "new": ""
+                })
+
+        custom_changed = len(custom_prop_changes) > 0
+
         if val_changed: value_changes += 1
         if pos_changed: position_changes += 1
         if ref_changed: reference_changes += 1
@@ -108,11 +143,12 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         if in_bom_changed: in_bom_changes += 1
         if on_board_changed: on_board_changes += 1
         if dnp_changed: dnp_changes += 1
+        if custom_changed: custom_changes += 1
 
         if any([
             val_changed, pos_changed, ref_changed, rot_changed, 
             fp_changed, desc_changed, in_bom_changed, 
-            on_board_changed, dnp_changed
+            on_board_changed, dnp_changed, custom_changed
         ]):
             modified_symbols.append({
                 "old": old,
@@ -125,7 +161,8 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
                 "desc_changed": desc_changed,
                 "in_bom_changed": in_bom_changed,
                 "on_board_changed": on_board_changed,
-                "dnp_changed": dnp_changed
+                "dnp_changed": dnp_changed,
+                "custom_prop_changes": custom_prop_changes
             })
 
     return {
@@ -140,6 +177,7 @@ def compare_symbols(old_symbols: List["Symbol"], new_symbols: List["Symbol"]) ->
         "in_bom_changes": in_bom_changes,
         "on_board_changes": on_board_changes,
         "dnp_changes": dnp_changes,
+        "custom_changes": custom_changes,
         "added": [new_map[uid] for uid in added],
         "removed": [old_map[uid] for uid in removed],
         "modified": modified_symbols

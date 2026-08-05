@@ -268,6 +268,7 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     rot_changes = changes.get("rotation_changes", 0)
     fp_changes = changes.get("footprint_changes", 0)
     desc_changes = changes.get("description_changes", 0)
+    custom_changes = changes.get("custom_changes", 0)
     
     attr_changes = (
         changes.get("in_bom_changes", 0) + 
@@ -289,6 +290,7 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
     if fp_changes > 0: metrics.append(f"{fp_changes} footp")
     if desc_changes > 0: metrics.append(f"{desc_changes} desc")
     if attr_changes > 0: metrics.append(f"{attr_changes} status")
+    if custom_changes > 0: metrics.append(f"{custom_changes} other")
     
     metrics_str_trunc = f"[grey50] | [/grey50][{COLOR_MODIFIED}]{', '.join(metrics)}[/{COLOR_MODIFIED}]" if metrics else ""
 
@@ -330,30 +332,32 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
         
         mod_list = []
         if mod.get("ref_changed"):
-            mod_list.append(("ref", str(old.reference), str(new.reference)))
+            mod_list.append(("ref", str(old.reference), str(new.reference), "modified"))
         if mod.get("val_changed"):
-            mod_list.append(("value", str(old.value), str(new.value)))
+            mod_list.append(("value", str(old.value), str(new.value), "modified"))
         if mod.get("pos_changed"):
-            mod_list.append(("pos", _clean_coord(old.position), _clean_coord(new.position)))
+            mod_list.append(("pos", _clean_coord(old.position), _clean_coord(new.position), "modified"))
         if mod.get("rot_changed"):
             old_rot = str(old.rotation)
             new_rot = str(new.rotation)
-            mod_list.append(("rot", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot))
+            mod_list.append(("rot", old_rot[:-2] if old_rot.endswith(".0") else old_rot, new_rot[:-2] if new_rot.endswith(".0") else new_rot, "modified"))
         if mod.get("fp_changed"):
-            mod_list.append(("footp", str(old.footprint), str(new.footprint)))
+            mod_list.append(("footp", str(old.footprint), str(new.footprint), "modified"))
         if mod.get("desc_changed"):
-            mod_list.append(("description", str(old.description), str(new.description)))
+            mod_list.append(("description", str(old.description), str(new.description), "modified"))
         if mod.get("dnp_changed"):
-            mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false"))
+            mod_list.append(("dnp", "true" if old.dnp else "false", "true" if new.dnp else "false", "modified"))
         if mod.get("in_bom_changed"):
-            mod_list.append(("bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
+            mod_list.append(("bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false", "modified"))
         if mod.get("on_board_changed"):
-            mod_list.append(("board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
+            mod_list.append(("board", "true" if old.on_board else "false", "true" if new.on_board else "false", "modified"))
+        for cp in mod.get("custom_prop_changes", []):
+            mod_list.append((cp["key"], cp["old"], cp["new"], cp["status"]))
 
         if not mod_list:
             continue
 
-        for i, (ctype, old_val, new_val) in enumerate(mod_list):
+        for i, (ctype, old_val, new_val, status) in enumerate(mod_list):
             if i == 0:
                 symbol_mark = f"[{COLOR_MODIFIED}]~[/{COLOR_MODIFIED}]"
                 ref_str = f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}][white] ~[/white]" if mod.get("ref_changed") else f"[{COLOR_MODIFIED}]{old.reference}[/{COLOR_MODIFIED}]"
@@ -361,8 +365,16 @@ def format_symbols(changes: dict, display_settings: SchemaDisplaySetting) -> Non
             else:
                 symbol_mark, ref_str, val_str = "", "", ""
                 
-            is_text_attr = ctype in ["value", "ref", "footp", "description"]
-            styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
+            if status == "added":
+                styled_old = ""
+                styled_new = f"[green]{new_val}[/green]"
+            elif status == "removed":
+                styled_old = f"[red]{old_val}[/red]"
+                styled_new = ""
+            else:
+                is_text_attr = ctype in ["value", "ref", "footp", "description"] or ctype not in ["pos", "rot", "dnp", "bom", "board"]
+                styled_old, styled_new = _style_diff_text(old_val, new_val, char_diff=is_text_attr)
+
             raw_rows.append((symbol_mark, ref_str, val_str, ctype, styled_old, styled_new))
 
     if raw_rows:
@@ -836,6 +848,7 @@ def raw_symbols(changes: dict) -> None:
     in_bom_changes = changes.get("in_bom_changes", 0)
     on_board_changes = changes.get("on_board_changes", 0)
     dnp_changes = changes.get("dnp_changes", 0)
+    custom_changes = changes.get("custom_changes", 0)
     
     total_changes = added_count + removed_count + modified_count
 
@@ -852,6 +865,7 @@ def raw_symbols(changes: dict) -> None:
     if in_bom_changes > 0: metrics.append(f"{in_bom_changes} in_bom")
     if on_board_changes > 0: metrics.append(f"{on_board_changes} on_board")
     if dnp_changes > 0: metrics.append(f"{dnp_changes} dnp")
+    if custom_changes > 0: metrics.append(f"{custom_changes} other")
     
     metrics_str = f" | {', '.join(metrics)}" if metrics else ""
     
@@ -859,11 +873,11 @@ def raw_symbols(changes: dict) -> None:
     print(f"# summary: {total_changes} Changed: +{added_count} -{removed_count} ~{modified_count}{metrics_str}")
     print("#\treference\tvalue\tchange_type\told\tnew")
 
-    # Removed (Endet auf Tabulator ohne Folgewert)
+    # Removed
     for s in changes.get("removed", []):
         print(f"-\t{s.reference}\t{s.value}\tremoved\told\t")
 
-    # Added (Nutzt Doppel-Tabulator \t\t für das leere 'old')
+    # Added
     for s in changes.get("added", []):
         print(f"+\t{s.reference}\t{s.value}\tadded\t\tnew")
 
@@ -893,6 +907,8 @@ def raw_symbols(changes: dict) -> None:
             mod_list.append(("in_bom", "true" if old.in_bom else "false", "true" if new.in_bom else "false"))
         if mod.get("on_board_changed"):
             mod_list.append(("on_board", "true" if old.on_board else "false", "true" if new.on_board else "false"))
+        for cp in mod.get("custom_prop_changes", []):
+            mod_list.append((cp["key"], cp["old"], cp["new"]))
 
         if not mod_list:
             continue
@@ -902,7 +918,6 @@ def raw_symbols(changes: dict) -> None:
 
         for ctype, old_val, new_val in mod_list:
             print(f"~\t{ref_str}\t{val_str}\t{ctype}\t{old_val}\t{new_val}")
-
 
 def raw_subsheets(changes: dict) -> None:
     added_count = changes.get("added_count", 0)
